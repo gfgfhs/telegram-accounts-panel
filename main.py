@@ -8,38 +8,78 @@ from __future__ import annotations
 import sys
 import asyncio
 from pathlib import Path
+from typing import Optional
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtCore import QUrl, QObject, Slot, Signal
+from PySide6.QtCore import QUrl, QObject, Slot, Signal, QTimer
+from PySide6.QtWidgets import QApplication, QFileDialog
 import qasync
 
-from app.core.paths import ensure_dirs, BASE_DIR
+from app.core.paths import ensure_dirs, BASE_DIR, DATA_DIR
 from app.core.async_bridge import AsyncBridge
 from app.core.log import setup_logging, get_logger, get_emitter
 from app.core.task_manager import TaskManager, TaskInfo
 from app.ui.accounts_model import AccountsModel
+from app.storage.db import Database
+from app.services.importer import ImportService, ImportReport
 
 
 class AppController(QObject):
     """Thin controller exposed to QML for actions that need Python logic."""
 
+    # Signals for Import page
+    importStarted = Signal(str)           # task_id
+    importFinished = Signal(str, str)     # task_id, summary_text
+    importProgress = Signal(int, str)     # progress 0-100, message
+    accountsReloaded = Signal()
+
     def __init__(
         self,
         accounts_model: AccountsModel,
         task_manager: TaskManager,
+        db: Database,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._accounts = accounts_model
         self._tasks = task_manager
+        self._db = db
         self._log = get_logger()
+        self._last_report: Optional[ImportReport] = None
+        self._current_import_task_id: Optional[str] = None
+
+        # Forward task updates for the active import
+        self._tasks.taskUpdated.connect(self._on_task_updated)
+        self._tasks.taskFinished.connect(self._on_task_finished)
+
+    # ------------------------------------------------------------------
+    # Accounts
+    # ------------------------------------------------------------------
 
     @Slot()
     def load_test_accounts(self) -> None:
         """Populate the accounts list with 500 synthetic rows for performance testing."""
         self._accounts.generate_test_data(500)
         self._log.info("Загружено 500 тестовых аккаунтов")
+
+    @Slot()
+    def reload_accounts(self) -> None:
+        """Reload accounts from the database into the model."""
+        asyncio.ensure_future(self._reload_accounts_async())
+
+    async def _reload_accounts_async(self) -> None:
+        try:
+            rows = await self._db.list_accounts(limit=10000)
+            self._accounts.set_accounts(rows)
+            self._log.info("Загружено %d аккаунтов из БД", len(rows))
+            self.accountsReloaded.emit()
+        except Exception as exc:  # noqa: BLE001
+            self._log.exception("Ошибка загрузки аккаунтов: %s", exc)
+
+    # ------------------------------------------------------------------
+    # Demo / tasks
+    # ------------------------------------------------------------------
 
     @Slot()
     def start_demo_task(self) -> None:
@@ -62,6 +102,107 @@ class AppController(QObject):
         self._tasks.cancel(task_id)
         self._log.info("Запрошена отмена задачи %s", task_id)
 
+    # ------------------------------------------------------------------
+    # Import
+    # ------------------------------------------------------------------
+
+    @Slot()
+    def pick_import_folder(self) -> None:
+        """Open a folder picker and start import."""
+        folder = QFileDialog.getExistingDirectory(
+            None,
+            "Выберите папку с аккаунтами",
+            str(Path.home()),
+        )
+        if folder:
+            self.start_import([folder])
+
+    @Slot()
+    def pick_import_archive(self) -> None:
+        """Open a file picker for zip archives and start import."""
+        path, _ = QFileDialog.getOpenFileName(
+            None,
+            "Выберите архив",
+            str(Path.home()),
+            "Archives (*.zip);;All files (*.*)",
+        )
+        if path:
+            self.start_import([path])
+
+    @Slot("QVariantList")
+    def start_import(self, paths: list) -> None:
+        """Start import from a list of folder/file paths (from drag-and-drop or dialogs)."""
+        clean = [str(p) for p in paths if p]
+        if not clean:
+            self._log.warning("Импорт: пустой список путей")
+            return
+
+        self._log.info("Запуск импорта: %s", clean)
+
+        async def factory(info: TaskInfo) -> None:
+            svc = ImportService(self._db, self._tasks)
+            report = await svc.import_paths(clean, task_info=info)
+            info.result = report
+            info.message = (
+                f"Импорт завершён: +{report.added}, "
+                f"дубли {report.duplicates}, битые {report.broken}, "
+                f"пароль {report.need_passcode}"
+            )
+            self._last_report = report
+
+        task_id = self._tasks.submit(
+            f"Импорт ({len(clean)} путь/ей)",
+            factory,
+            total=0,
+        )
+        self._current_import_task_id = task_id
+        self.importStarted.emit(task_id)
+
+    @Slot(result=str)
+    def last_import_report_text(self) -> str:
+        if self._last_report is None:
+            return ""
+        return self._last_report.summary_text()
+
+    @Slot()
+    def save_import_report(self) -> None:
+        """Save the last import report to a .txt file chosen by the user."""
+        if self._last_report is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            None,
+            "Сохранить отчёт импорта",
+            str(DATA_DIR / "import_report.txt"),
+            "Text files (*.txt);;All files (*.*)",
+        )
+        if path:
+            try:
+                Path(path).write_text(self._last_report.summary_text(), encoding="utf-8")
+                self._log.info("Отчёт импорта сохранён: %s", path)
+            except Exception as exc:  # noqa: BLE001
+                self._log.error("Не удалось сохранить отчёт: %s", exc)
+
+    def _on_task_updated(self, task_id: str) -> None:
+        if task_id != self._current_import_task_id:
+            return
+        info = self._tasks.get_task_info(task_id)
+        if info:
+            self.importProgress.emit(info.progress, info.message or "")
+
+    def _on_task_finished(self, task_id: str) -> None:
+        if task_id != self._current_import_task_id:
+            return
+        info = self._tasks.get_task_info(task_id)
+        summary = ""
+        if info and isinstance(info.result, ImportReport):
+            self._last_report = info.result
+            summary = info.result.summary_text()
+        elif self._last_report:
+            summary = self._last_report.summary_text()
+        self.importFinished.emit(task_id, summary)
+        # Refresh accounts list after successful import
+        asyncio.ensure_future(self._reload_accounts_async())
+
 
 def main() -> int:
     """Initialize and run the application with integrated asyncio loop."""
@@ -70,7 +211,8 @@ def main() -> int:
     log = get_logger()
     log.info("Запуск приложения")
 
-    app = QGuiApplication(sys.argv)
+    # QApplication is required for QFileDialog
+    app = QApplication(sys.argv)
     app.setApplicationName("Telegram Accounts Panel")
     app.setOrganizationName("TelegramPanel")
     app.setApplicationVersion("1.0.0-dev")
@@ -79,12 +221,13 @@ def main() -> int:
     asyncio.set_event_loop(loop)
 
     # Core objects
+    db = Database()
     accounts_model = AccountsModel()
     task_manager = TaskManager(max_concurrent=20)
     task_manager.set_loop(loop)
     bridge = AsyncBridge()
     bridge.set_loop(loop)
-    controller = AppController(accounts_model, task_manager)
+    controller = AppController(accounts_model, task_manager, db)
     log_emitter = get_emitter()
 
     engine = QQmlApplicationEngine()
@@ -108,6 +251,17 @@ def main() -> int:
         return 1
 
     log.info("Интерфейс загружен")
+
+    # Connect DB and load existing accounts after the event loop is running
+    async def _startup() -> None:
+        await db.connect()
+        log.info("База данных подключена: %s", db.db_path)
+        await controller._reload_accounts_async()
+
+    def _start_startup() -> None:
+        asyncio.ensure_future(_startup())
+
+    QTimer.singleShot(0, _start_startup)
 
     with loop:
         return loop.run_forever()

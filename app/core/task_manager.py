@@ -33,6 +33,7 @@ class TaskInfo:
     total: int = 0
     done: int = 0
     error: Optional[str] = None
+    result: Any = None         # free-form result (e.g. ImportReport)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     started_at: Optional[str] = None
     finished_at: Optional[str] = None
@@ -93,6 +94,10 @@ class TaskManager(QObject):
     def get_task(self, task_id: str):
         info = self._tasks.get(task_id)
         return info.to_dict() if info else None
+
+    def get_task_info(self, task_id: str) -> Optional[TaskInfo]:
+        """Return the full TaskInfo object (including result)."""
+        return self._tasks.get(task_id)
 
     @Slot(result="QVariantList")
     def list_tasks(self):
