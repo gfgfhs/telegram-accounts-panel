@@ -51,7 +51,8 @@ ApplicationWindow {
                         { title: "Проверки", icon: "🔍" },
                         { title: "Рассылка", icon: "✉️" },
                         { title: "Задачи", icon: "📋" },
-                        { title: "Журнал", icon: "📜" }
+                        { title: "Журнал", icon: "📜" },
+                        { title: "Настройки", icon: "⚙️" }
                     ]
 
                     delegate: Rectangle {
@@ -92,7 +93,7 @@ ApplicationWindow {
                 Item { Layout.fillHeight: true }
 
                 Text {
-                    text: "v1.0.0-dev"
+                    text: "v1.0.0"
                     color: Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeSmall
@@ -314,6 +315,8 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                SettingsPage { }
             }
         }
     }
