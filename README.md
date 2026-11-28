@@ -23,46 +23,30 @@ Portable Windows desktop application for mass management of Telegram accounts.
 | Storage        | SQLite (aiosqlite)                  |
 | Build          | Nuitka (primary), PyInstaller       |
 
-## Project structure
-
-```
-app/
-  core/          # paths, logging, task manager, async bridge
-  storage/       # SQLite database layer
-  services/      # business logic (import, convert, checks, mailing)
-  ui/            # QML + Python models
-main.py          # entry point
-data/            # created at runtime (sessions, logs, db)
-```
-
 ## Development status
 
-**Stage 1 (Framework) — completed**
+**Stage 1 — Framework** completed  
+**Stage 2 — Import** completed  
+**Stage 3 — Conversion** completed  
 
-**Stage 2 (Account import) — completed**
+**Stage 4 — Account checks** completed
 
-- Scanner, zip, format detection, session readers, tdata reader, storage, ImportService, Import page
+- [x] 4.1 Client factory (`get_client` / `open_client`) for tdata / Telethon / Pyrogram
+- [x] 4.2 Alive / session dead detection via `get_me`
+- [x] 4.3 Phone / username / name from profile
+- [x] 4.4 SpamBot spamblock check (optional)
+- [x] 4.5 Extended status (frozen / banned / need_2fa)
+- [x] 4.6 Batch check with concurrency limit + DB update + report
+- [x] 4.7 Checks page UI
 
-**Stage 3 (Session conversion) — completed**
+**Next: Stage 5 — Account management** (card, groups/tags, sessions, mass profile, 777000 codes, Portable launch)
 
-- [x] 3.1 tdata → Telethon (opentele)
-- [x] 3.2 tdata → Pyrogram (via Telethon)
-- [x] 3.3 Telethon → tdata
-- [x] 3.4 Pyrogram → tdata
-- [x] 3.5 Batch conversion + report + TaskManager
-- [x] 3.6 Convert page (format picker, output dir, selected accounts)
-- [x] 3.7 Optional post-convert verify (get_me / isLoaded)
-
-**Next: Stage 4 — Account checks**
-
-## Running (development)
+## Running
 
 ```bash
 pip install -r requirements.txt
 python main.py
 ```
-
-Requires Python 3.11+ and a desktop environment.
 
 ## License
 
