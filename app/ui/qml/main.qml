@@ -204,7 +204,9 @@ ApplicationWindow {
                 // Page 1: Import
                 ImportPage { }
 
-                PagePlaceholder { title: "Конвертация"; description: "Конвертация сессий между tdata, Telethon и Pyrogram." }
+                // Page 2: Convert
+                ConvertPage { }
+
                 PagePlaceholder { title: "Проверки"; description: "Проверка работоспособности, спамблока и статусов аккаунтов." }
                 PagePlaceholder { title: "Рассылка"; description: "Массовая и одиночная рассылка сообщений." }
 

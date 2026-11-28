@@ -39,27 +39,21 @@ data/            # created at runtime (sessions, logs, db)
 
 **Stage 1 (Framework) — completed**
 
-- Project structure & portable paths
-- QML main window with side navigation
-- Dark theme + base components (Card, Button, Badge)
-- qasync integration
-- SQLite accounts table
-- AccountsModel with virtualization (500+ rows)
-- Logging with file rotation + live UI log
-- TaskManager (queue, progress, cancel, concurrency limit)
-
 **Stage 2 (Account import) — completed**
 
-- [x] 2.1 Recursive scanner (tdata + .session)
-- [x] 2.2 Zip archive support
-- [x] 2.3 Format detection by content
-- [x] 2.4 / 2.5 Offline Telethon & Pyrogram session readers
-- [x] 2.6 tdata reader via opentele (passcode support)
-- [x] 2.7 Session storage into `data/sessions`
-- [x] 2.8 ImportService + ImportReport
-- [x] 2.9 Import screen (drag-and-drop, folder/zip picker, progress, report, save .txt)
+- Scanner, zip, format detection, session readers, tdata reader, storage, ImportService, Import page
 
-**Next: Stage 3 — Session conversion**
+**Stage 3 (Session conversion) — completed**
+
+- [x] 3.1 tdata → Telethon (opentele)
+- [x] 3.2 tdata → Pyrogram (via Telethon)
+- [x] 3.3 Telethon → tdata
+- [x] 3.4 Pyrogram → tdata
+- [x] 3.5 Batch conversion + report + TaskManager
+- [x] 3.6 Convert page (format picker, output dir, selected accounts)
+- [x] 3.7 Optional post-convert verify (get_me / isLoaded)
+
+**Next: Stage 4 — Account checks**
 
 ## Running (development)
 
@@ -68,7 +62,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Requires Python 3.11+ and a desktop environment (or `QT_QPA_PLATFORM=offscreen` for headless tests).
+Requires Python 3.11+ and a desktop environment.
 
 ## License
 
