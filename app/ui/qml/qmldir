@@ -1,0 +1,4 @@
+PagePlaceholder 1.0 PagePlaceholder.qml
+Card 1.0 components/Card.qml
+AppButton 1.0 components/AppButton.qml
+Badge 1.0 components/Badge.qml
