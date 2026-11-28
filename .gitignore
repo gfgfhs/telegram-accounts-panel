@@ -1,0 +1,41 @@
+# Runtime data
+data/
+*.db
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Nuitka / PyInstaller
+*.dist/
+*.build/
+*.onefile-build/
+*.exe
+
+# Test artifacts
+tests/__pycache__/
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Local secrets
+.env
+*.pem
+*.key
