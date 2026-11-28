@@ -19,6 +19,7 @@ from app.core.paths import ensure_dirs, BASE_DIR, DATA_DIR
 from app.core.async_bridge import AsyncBridge
 from app.core.log import setup_logging, get_logger, get_emitter
 from app.core.task_manager import TaskManager, TaskInfo
+from app.core.settings import SettingsStore, AppSettings
 from app.ui.accounts_model import AccountsModel
 from app.storage.db import Database
 from app.services.importer import ImportService, ImportReport
@@ -51,6 +52,9 @@ class AppController(QObject):
     mailProgress = Signal(int, str)
     mailMediaPicked = Signal(str)
 
+    settingsLoaded = Signal(int, int, float, float, float, bool, str, str)
+    settingsStatus = Signal(str)
+
     accountsReloaded = Signal()
 
     def __init__(
@@ -58,12 +62,15 @@ class AppController(QObject):
         accounts_model: AccountsModel,
         task_manager: TaskManager,
         db: Database,
+        settings_store: SettingsStore,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._accounts = accounts_model
         self._tasks = task_manager
         self._db = db
+        self._settings_store = settings_store
+        self._settings = settings_store.load()
         self._mgr = AccountManager(db, task_manager)
         self._log = get_logger()
         self._last_import_report: Optional[ImportReport] = None
@@ -75,8 +82,12 @@ class AppController(QObject):
         self._current_check_task_id: Optional[str] = None
         self._current_profile_task_id: Optional[str] = None
         self._current_mail_task_id: Optional[str] = None
-        self._convert_output_dir: str = str(DATA_DIR / "export")
+        self._convert_output_dir: str = (
+            self._settings.convert_output_dir
+            or str(DATA_DIR / "export")
+        )
         self._mail_media_path: str = ""
+        self._telegram_exe = self._settings.telegram_exe_path or ""
 
         self._tasks.taskUpdated.connect(self._on_task_updated)
         self._tasks.taskFinished.connect(self._on_task_finished)
@@ -89,6 +100,75 @@ class AppController(QObject):
         if not ids:
             return None
         return await self._db.get_account(int(ids[0]))
+
+    # ---- Settings ----
+
+    @Slot()
+    def load_settings_to_ui(self) -> None:
+        s = self._settings
+        self.settingsLoaded.emit(
+            int(s.max_concurrent_tasks),
+            int(s.max_concurrent_checks),
+            float(s.check_pause_sec),
+            float(s.mail_delay_min),
+            float(s.mail_delay_max),
+            bool(s.mail_rotate_accounts),
+            s.telegram_exe_path or "",
+            s.convert_output_dir or self._convert_output_dir,
+        )
+
+    @Slot(int, int, float, float, float, bool, str, str)
+    def save_settings(
+        self,
+        max_tasks: int,
+        max_checks: int,
+        check_pause: float,
+        mail_min: float,
+        mail_max: float,
+        mail_rotate: bool,
+        telegram_path: str,
+        convert_dir: str,
+    ) -> None:
+        self._settings = self._settings_store.update(
+            max_concurrent_tasks=int(max_tasks),
+            max_concurrent_checks=int(max_checks),
+            check_pause_sec=float(check_pause),
+            mail_delay_min=float(mail_min),
+            mail_delay_max=float(mail_max),
+            mail_rotate_accounts=bool(mail_rotate),
+            telegram_exe_path=(telegram_path or "").strip(),
+            convert_output_dir=(convert_dir or "").strip(),
+        )
+        if self._settings.convert_output_dir:
+            self._convert_output_dir = self._settings.convert_output_dir
+        self._telegram_exe = self._settings.telegram_exe_path
+        self.settingsStatus.emit("Настройки сохранены")
+        self._log.info("Settings saved")
+
+    @Slot()
+    def reset_settings(self) -> None:
+        self._settings = AppSettings()
+        self._settings_store.save(self._settings)
+        self._convert_output_dir = str(DATA_DIR / "export")
+        self._telegram_exe = ""
+        self.load_settings_to_ui()
+        self.settingsStatus.emit("Сброшено к значениям по умолчанию")
+
+    @Slot()
+    def pick_telegram_exe(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            None,
+            "Telegram.exe",
+            str(Path.home()),
+            "Executable (*.exe);;All (*.*)",
+        )
+        if path:
+            self._telegram_exe = path
+            self._settings = self._settings_store.update(telegram_exe_path=path)
+            self.load_settings_to_ui()
+            self.settingsStatus.emit(f"Telegram.exe: {path}")
+
+    # ---- Accounts ----
 
     @Slot()
     def load_test_accounts(self) -> None:
@@ -176,6 +256,8 @@ class AppController(QObject):
         folder = QFileDialog.getExistingDirectory(None, "Output folder", self._convert_output_dir)
         if folder:
             self._convert_output_dir = folder
+            self._settings = self._settings_store.update(convert_output_dir=folder)
+            self.load_settings_to_ui()
 
     @Slot(str, bool)
     def start_convert(self, target_format: str, verify: bool = False) -> None:
@@ -213,9 +295,13 @@ class AppController(QObject):
     def _start_check(self, ids: List[int], check_spam: bool) -> None:
         if not ids:
             return
+        max_c = int(self._settings.max_concurrent_checks)
+        pause = float(self._settings.check_pause_sec)
 
         async def factory(info: TaskInfo) -> None:
-            svc = CheckService(self._db, self._tasks, max_concurrent=10, pause_between=0.4)
+            svc = CheckService(
+                self._db, self._tasks, max_concurrent=max_c, pause_between=pause
+            )
             report = await svc.check_many(ids, check_spam=check_spam, task_info=info)
             info.result = report
             self._last_check_report = report
@@ -387,7 +473,8 @@ class AppController(QObject):
             if not acc:
                 self.manageStatus.emit("No account selected")
                 return
-            res = self._mgr.launch_portable(acc)
+            exe = self._telegram_exe or None
+            res = self._mgr.launch_portable(acc, telegram_exe=exe)
             self.manageStatus.emit(res.message if res.ok else f"Error: {res.message}")
 
         asyncio.ensure_future(run())
@@ -422,13 +509,10 @@ class AppController(QObject):
     ) -> None:
         ids = self._selected_ids()
         if not ids:
-            self._log.warning("Mailing: no accounts selected")
             return
         if not (targets or "").strip():
-            self._log.warning("Mailing: empty targets")
             return
         if not (text or "").strip() and not self._mail_media_path:
-            self._log.warning("Mailing: empty message and no media")
             return
 
         media = self._mail_media_path or None
@@ -527,18 +611,21 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Telegram Accounts Panel")
     app.setOrganizationName("TelegramPanel")
-    app.setApplicationVersion("1.0.0-dev")
+    app.setApplicationVersion("1.0.0")
 
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
 
+    settings_store = SettingsStore()
+    settings = settings_store.load()
+
     db = Database()
     accounts_model = AccountsModel()
-    task_manager = TaskManager(max_concurrent=20)
+    task_manager = TaskManager(max_concurrent=int(settings.max_concurrent_tasks))
     task_manager.set_loop(loop)
     bridge = AsyncBridge()
     bridge.set_loop(loop)
-    controller = AppController(accounts_model, task_manager, db)
+    controller = AppController(accounts_model, task_manager, db, settings_store)
     log_emitter = get_emitter()
 
     engine = QQmlApplicationEngine()
