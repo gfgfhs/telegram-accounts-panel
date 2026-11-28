@@ -10,7 +10,6 @@ import asyncio
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtCore import QUrl, QObject, Slot, Signal, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
@@ -23,15 +22,22 @@ from app.core.task_manager import TaskManager, TaskInfo
 from app.ui.accounts_model import AccountsModel
 from app.storage.db import Database
 from app.services.importer import ImportService, ImportReport
+from app.services.converter import ConvertService, ConvertReport
 
 
 class AppController(QObject):
     """Thin controller exposed to QML for actions that need Python logic."""
 
-    # Signals for Import page
+    # Import signals
     importStarted = Signal(str)           # task_id
     importFinished = Signal(str, str)     # task_id, summary_text
     importProgress = Signal(int, str)     # progress 0-100, message
+
+    # Convert signals
+    convertStarted = Signal(str)
+    convertFinished = Signal(str, str)
+    convertProgress = Signal(int, str)
+
     accountsReloaded = Signal()
 
     def __init__(
@@ -46,10 +52,12 @@ class AppController(QObject):
         self._tasks = task_manager
         self._db = db
         self._log = get_logger()
-        self._last_report: Optional[ImportReport] = None
+        self._last_import_report: Optional[ImportReport] = None
+        self._last_convert_report: Optional[ConvertReport] = None
         self._current_import_task_id: Optional[str] = None
+        self._current_convert_task_id: Optional[str] = None
+        self._convert_output_dir: str = str(DATA_DIR / "export")
 
-        # Forward task updates for the active import
         self._tasks.taskUpdated.connect(self._on_task_updated)
         self._tasks.taskFinished.connect(self._on_task_finished)
 
@@ -59,13 +67,11 @@ class AppController(QObject):
 
     @Slot()
     def load_test_accounts(self) -> None:
-        """Populate the accounts list with 500 synthetic rows for performance testing."""
         self._accounts.generate_test_data(500)
         self._log.info("Загружено 500 тестовых аккаунтов")
 
     @Slot()
     def reload_accounts(self) -> None:
-        """Reload accounts from the database into the model."""
         asyncio.ensure_future(self._reload_accounts_async())
 
     async def _reload_accounts_async(self) -> None:
@@ -83,8 +89,6 @@ class AppController(QObject):
 
     @Slot()
     def start_demo_task(self) -> None:
-        """Submit a demo background task that reports progress."""
-
         async def factory(info: TaskInfo) -> None:
             total = 20
             info.total = total
@@ -108,22 +112,16 @@ class AppController(QObject):
 
     @Slot()
     def pick_import_folder(self) -> None:
-        """Open a folder picker and start import."""
         folder = QFileDialog.getExistingDirectory(
-            None,
-            "Выберите папку с аккаунтами",
-            str(Path.home()),
+            None, "Выберите папку с аккаунтами", str(Path.home())
         )
         if folder:
             self.start_import([folder])
 
     @Slot()
     def pick_import_archive(self) -> None:
-        """Open a file picker for zip archives and start import."""
         path, _ = QFileDialog.getOpenFileName(
-            None,
-            "Выберите архив",
-            str(Path.home()),
+            None, "Выберите архив", str(Path.home()),
             "Archives (*.zip);;All files (*.*)",
         )
         if path:
@@ -131,7 +129,6 @@ class AppController(QObject):
 
     @Slot("QVariantList")
     def start_import(self, paths: list) -> None:
-        """Start import from a list of folder/file paths (from drag-and-drop or dialogs)."""
         clean = [str(p) for p in paths if p]
         if not clean:
             self._log.warning("Импорт: пустой список путей")
@@ -148,70 +145,140 @@ class AppController(QObject):
                 f"дубли {report.duplicates}, битые {report.broken}, "
                 f"пароль {report.need_passcode}"
             )
-            self._last_report = report
+            self._last_import_report = report
 
-        task_id = self._tasks.submit(
-            f"Импорт ({len(clean)} путь/ей)",
-            factory,
-            total=0,
-        )
+        task_id = self._tasks.submit(f"Импорт ({len(clean)} путь/ей)", factory, total=0)
         self._current_import_task_id = task_id
         self.importStarted.emit(task_id)
 
-    @Slot(result=str)
-    def last_import_report_text(self) -> str:
-        if self._last_report is None:
-            return ""
-        return self._last_report.summary_text()
-
     @Slot()
     def save_import_report(self) -> None:
-        """Save the last import report to a .txt file chosen by the user."""
-        if self._last_report is None:
+        if self._last_import_report is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            None,
-            "Сохранить отчёт импорта",
+            None, "Сохранить отчёт импорта",
             str(DATA_DIR / "import_report.txt"),
             "Text files (*.txt);;All files (*.*)",
         )
         if path:
             try:
-                Path(path).write_text(self._last_report.summary_text(), encoding="utf-8")
+                Path(path).write_text(self._last_import_report.summary_text(), encoding="utf-8")
                 self._log.info("Отчёт импорта сохранён: %s", path)
             except Exception as exc:  # noqa: BLE001
                 self._log.error("Не удалось сохранить отчёт: %s", exc)
 
-    def _on_task_updated(self, task_id: str) -> None:
-        if task_id != self._current_import_task_id:
+    # ------------------------------------------------------------------
+    # Convert
+    # ------------------------------------------------------------------
+
+    @Slot(result=str)
+    def convert_output_dir(self) -> str:
+        return self._convert_output_dir
+
+    @Slot()
+    def pick_convert_output_dir(self) -> None:
+        folder = QFileDialog.getExistingDirectory(
+            None, "Папка для сохранения конвертированных сессий",
+            self._convert_output_dir,
+        )
+        if folder:
+            self._convert_output_dir = folder
+
+    @Slot(str, bool)
+    def start_convert(self, target_format: str, verify: bool = False) -> None:
+        """Convert currently selected accounts to target_format."""
+        ids = self._accounts.selected_ids()
+        if not ids:
+            self._log.warning("Конвертация: нет выбранных аккаунтов")
             return
+
+        target = (target_format or "").strip().lower()
+        if target not in ("tdata", "telethon", "pyrogram"):
+            self._log.warning("Неизвестный целевой формат: %s", target)
+            return
+
+        out_dir = self._convert_output_dir
+        self._log.info(
+            "Конвертация %d аккаунтов → %s в %s (verify=%s)",
+            len(ids), target, out_dir, verify,
+        )
+
+        async def factory(info: TaskInfo) -> None:
+            svc = ConvertService(self._db, self._tasks)
+            report = await svc.convert_many(
+                ids, target, out_dir, verify=verify, task_info=info
+            )
+            info.result = report
+            info.message = (
+                f"Конвертация завершена: успешно {report.success}, "
+                f"ошибок {report.failed}"
+            )
+            self._last_convert_report = report
+
+        task_id = self._tasks.submit(
+            f"Конвертация → {target} ({len(ids)})",
+            factory,
+            total=len(ids),
+        )
+        self._current_convert_task_id = task_id
+        self.convertStarted.emit(task_id)
+
+    @Slot()
+    def save_convert_report(self) -> None:
+        if self._last_convert_report is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            None, "Сохранить отчёт конвертации",
+            str(DATA_DIR / "convert_report.txt"),
+            "Text files (*.txt);;All files (*.*)",
+        )
+        if path:
+            try:
+                Path(path).write_text(self._last_convert_report.summary_text(), encoding="utf-8")
+                self._log.info("Отчёт конвертации сохранён: %s", path)
+            except Exception as exc:  # noqa: BLE001
+                self._log.error("Не удалось сохранить отчёт: %s", exp)
+
+    # ------------------------------------------------------------------
+    # Task signal routing
+    # ------------------------------------------------------------------
+
+    def _on_task_updated(self, task_id: str) -> None:
         info = self._tasks.get_task_info(task_id)
-        if info:
+        if not info:
+            return
+        if task_id == self._current_import_task_id:
             self.importProgress.emit(info.progress, info.message or "")
+        elif task_id == self._current_convert_task_id:
+            self.convertProgress.emit(info.progress, info.message or "")
 
     def _on_task_finished(self, task_id: str) -> None:
-        if task_id != self._current_import_task_id:
-            return
         info = self._tasks.get_task_info(task_id)
-        summary = ""
-        if info and isinstance(info.result, ImportReport):
-            self._last_report = info.result
-            summary = info.result.summary_text()
-        elif self._last_report:
-            summary = self._last_report.summary_text()
-        self.importFinished.emit(task_id, summary)
-        # Refresh accounts list after successful import
-        asyncio.ensure_future(self._reload_accounts_async())
+        if task_id == self._current_import_task_id:
+            summary = ""
+            if info and isinstance(info.result, ImportReport):
+                self._last_import_report = info.result
+                summary = info.result.summary_text()
+            elif self._last_import_report:
+                summary = self._last_import_report.summary_text()
+            self.importFinished.emit(task_id, summary)
+            asyncio.ensure_future(self._reload_accounts_async())
+        elif task_id == self._current_convert_task_id:
+            summary = ""
+            if info and isinstance(info.result, ConvertReport):
+                self._last_convert_report = info.result
+                summary = info.result.summary_text()
+            elif self._last_convert_report:
+                summary = self._last_convert_report.summary_text()
+            self.convertFinished.emit(task_id, summary)
 
 
 def main() -> int:
-    """Initialize and run the application with integrated asyncio loop."""
     ensure_dirs()
     setup_logging()
     log = get_logger()
     log.info("Запуск приложения")
 
-    # QApplication is required for QFileDialog
     app = QApplication(sys.argv)
     app.setApplicationName("Telegram Accounts Panel")
     app.setOrganizationName("TelegramPanel")
@@ -220,7 +287,6 @@ def main() -> int:
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
 
-    # Core objects
     db = Database()
     accounts_model = AccountsModel()
     task_manager = TaskManager(max_concurrent=20)
@@ -231,8 +297,6 @@ def main() -> int:
     log_emitter = get_emitter()
 
     engine = QQmlApplicationEngine()
-
-    # Expose objects to QML
     ctx = engine.rootContext()
     ctx.setContextProperty("accountsModel", accounts_model)
     ctx.setContextProperty("taskManager", task_manager)
@@ -242,9 +306,7 @@ def main() -> int:
 
     qml_dir = BASE_DIR / "app" / "ui" / "qml"
     engine.addImportPath(str(qml_dir))
-
-    main_qml = qml_dir / "main.qml"
-    engine.load(QUrl.fromLocalFile(str(main_qml)))
+    engine.load(QUrl.fromLocalFile(str(qml_dir / "main.qml")))
 
     if not engine.rootObjects():
         print("Failed to load QML", file=sys.stderr)
@@ -252,16 +314,12 @@ def main() -> int:
 
     log.info("Интерфейс загружен")
 
-    # Connect DB and load existing accounts after the event loop is running
     async def _startup() -> None:
         await db.connect()
         log.info("База данных подключена: %s", db.db_path)
         await controller._reload_accounts_async()
 
-    def _start_startup() -> None:
-        asyncio.ensure_future(_startup())
-
-    QTimer.singleShot(0, _start_startup)
+    QTimer.singleShot(0, lambda: asyncio.ensure_future(_startup()))
 
     with loop:
         return loop.run_forever()
