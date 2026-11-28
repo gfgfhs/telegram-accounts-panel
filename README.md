@@ -2,7 +2,7 @@
 
 Portable Windows desktop application for mass management of Telegram accounts.
 
-## Development status
+## Status
 
 | Stage | Status |
 |-------|--------|
@@ -10,26 +10,25 @@ Portable Windows desktop application for mass management of Telegram accounts.
 | 2 Import | done |
 | 3 Conversion | done |
 | 4 Checks | done |
-| **5 Account management** | **done** |
-| 6 Mailing | next |
+| 5 Account management | done |
+| **6 Mailing** | **done** |
+| 7 Build / polish | next |
 
-### Stage 5
+### Stage 6 — Mailing
 
-- Groups / tags / notes (batch)
-- Mass profile update (first/last name, about)
-- List active sessions + terminate others
-- Login codes from service peer 777000
-- Launch Telegram Portable (`-workdir`) for tdata accounts
+- Multi-account send (rotate or each-to-all)
+- Text + optional media attachment
+- Random delay between messages
+- FloodWait auto-wait + retry
+- Progress + report export
 
-## Running
+## Run
 
 ```bash
 pip install -r requirements.txt
 python main.py
 ```
 
-Place `Telegram.exe` (portable) in `data/Telegram/` for Portable launch.
-
 ## License
 
-Private project. All rights reserved.
+Private project.

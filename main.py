@@ -25,6 +25,7 @@ from app.services.importer import ImportService, ImportReport
 from app.services.converter import ConvertService, ConvertReport
 from app.services.checker import CheckService, CheckReport
 from app.services.account_manager import AccountManager
+from app.services.mailer import MailService, MailReport
 
 
 class AppController(QObject):
@@ -45,6 +46,11 @@ class AppController(QObject):
     sessionsListed = Signal(str)
     codesFetched = Signal(str)
 
+    mailStarted = Signal(str)
+    mailFinished = Signal(str, str)
+    mailProgress = Signal(int, str)
+    mailMediaPicked = Signal(str)
+
     accountsReloaded = Signal()
 
     def __init__(
@@ -63,11 +69,14 @@ class AppController(QObject):
         self._last_import_report: Optional[ImportReport] = None
         self._last_convert_report: Optional[ConvertReport] = None
         self._last_check_report: Optional[CheckReport] = None
+        self._last_mail_report: Optional[MailReport] = None
         self._current_import_task_id: Optional[str] = None
         self._current_convert_task_id: Optional[str] = None
         self._current_check_task_id: Optional[str] = None
         self._current_profile_task_id: Optional[str] = None
+        self._current_mail_task_id: Optional[str] = None
         self._convert_output_dir: str = str(DATA_DIR / "export")
+        self._mail_media_path: str = ""
 
         self._tasks.taskUpdated.connect(self._on_task_updated)
         self._tasks.taskFinished.connect(self._on_task_finished)
@@ -94,8 +103,8 @@ class AppController(QObject):
             rows = await self._db.list_accounts(limit=10000)
             self._accounts.set_accounts(rows)
             self.accountsReloaded.emit()
-        except Exception as exc:  # noqa: BLE001
-            self._log.exception("Failed to load accounts: %s", exc)
+        except Exception as err:  # noqa: BLE001
+            self._log.exception("Failed to load accounts: %s", err)
 
     @Slot()
     def start_demo_task(self) -> None:
@@ -250,9 +259,7 @@ class AppController(QObject):
         async def run() -> None:
             report = await self._mgr.set_group_many(ids, grp)
             await self._reload_accounts_async()
-            self.manageStatus.emit(
-                f"Group set: ok={report.success} failed={report.failed}"
-            )
+            self.manageStatus.emit(f"Group set: ok={report.success} failed={report.failed}")
 
         asyncio.ensure_future(run())
 
@@ -267,9 +274,7 @@ class AppController(QObject):
         async def run() -> None:
             report = await self._mgr.add_tags_many(ids, tags)
             await self._reload_accounts_async()
-            self.manageStatus.emit(
-                f"Tags added: ok={report.success} failed={report.failed}"
-            )
+            self.manageStatus.emit(f"Tags added: ok={report.success} failed={report.failed}")
 
         asyncio.ensure_future(run())
 
@@ -309,7 +314,7 @@ class AppController(QObject):
         tid = self._tasks.submit(f"Update profile ({len(ids)})", factory, total=len(ids))
         self._current_profile_task_id = tid
         self.manageBusy.emit(True)
-        self.manageStatus.emit("Profile update started…")
+        self.manageStatus.emit("Profile update started...")
 
     @Slot()
     def list_sessions_first_selected(self) -> None:
@@ -331,8 +336,8 @@ class AppController(QObject):
                     )
                 self.sessionsListed.emit("\n".join(lines) if lines else "(no sessions)")
                 self.manageStatus.emit(f"Sessions: {len(sessions)}")
-            except Exception as exc:  # noqa: BLE001
-                self.manageStatus.emit(f"Sessions error: {exc}")
+            except Exception as err:  # noqa: BLE001
+                self.manageStatus.emit(f"Sessions error: {err}")
 
         asyncio.ensure_future(run())
 
@@ -348,8 +353,8 @@ class AppController(QObject):
             try:
                 n = await self._mgr.terminate_other_sessions(acc)
                 self.manageStatus.emit(f"Terminated {n} other session(s)")
-            except Exception as exc:  # noqa: BLE001
-                self.manageStatus.emit(f"Terminate error: {exc}")
+            except Exception as err:  # noqa: BLE001
+                self.manageStatus.emit(f"Terminate error: {err}")
 
         asyncio.ensure_future(run())
 
@@ -367,11 +372,11 @@ class AppController(QObject):
                 if not codes:
                     self.codesFetched.emit("(no codes found in 777000)")
                 else:
-                    lines = [f"{c.code}  —  {c.message[:80]}" for c in codes]
+                    lines = [f"{c.code}  -  {c.message[:80]}" for c in codes]
                     self.codesFetched.emit("\n".join(lines))
                 self.manageStatus.emit(f"Codes found: {len(codes)}")
-            except Exception as exc:  # noqa: BLE001
-                self.manageStatus.emit(f"Codes error: {exc}")
+            except Exception as err:  # noqa: BLE001
+                self.manageStatus.emit(f"Codes error: {err}")
 
         asyncio.ensure_future(run())
 
@@ -387,6 +392,80 @@ class AppController(QObject):
 
         asyncio.ensure_future(run())
 
+    # ---- Mailing ----
+
+    @Slot()
+    def pick_mail_media(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            None,
+            "Select media",
+            str(Path.home()),
+            "Media (*.jpg *.jpeg *.png *.gif *.webp *.mp4 *.pdf);;All (*.*)",
+        )
+        if path:
+            self._mail_media_path = path
+            self.mailMediaPicked.emit(path)
+
+    @Slot()
+    def clear_mail_media(self) -> None:
+        self._mail_media_path = ""
+        self.mailMediaPicked.emit("")
+
+    @Slot(str, str, float, float, bool)
+    def start_mailing(
+        self,
+        targets: str,
+        text: str,
+        delay_min: float = 1.5,
+        delay_max: float = 4.0,
+        rotate: bool = True,
+    ) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            self._log.warning("Mailing: no accounts selected")
+            return
+        if not (targets or "").strip():
+            self._log.warning("Mailing: empty targets")
+            return
+        if not (text or "").strip() and not self._mail_media_path:
+            self._log.warning("Mailing: empty message and no media")
+            return
+
+        media = self._mail_media_path or None
+
+        async def factory(info: TaskInfo) -> None:
+            svc = MailService(self._db, self._tasks)
+            report = await svc.send_campaign(
+                ids,
+                targets,
+                text or "",
+                media_path=media,
+                delay_min=float(delay_min),
+                delay_max=float(delay_max),
+                rotate_accounts=bool(rotate),
+                task_info=info,
+            )
+            info.result = report
+            info.message = (
+                f"Mail done: ok={report.success} fail={report.failed} "
+                f"flood={report.flood_waits}"
+            )
+            self._last_mail_report = report
+
+        tid = self._tasks.submit(f"Mailing ({len(ids)} acc)", factory, total=0)
+        self._current_mail_task_id = tid
+        self.mailStarted.emit(tid)
+
+    @Slot()
+    def save_mail_report(self) -> None:
+        if not self._last_mail_report:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            None, "Save report", str(DATA_DIR / "mail_report.txt"), "Text (*.txt)"
+        )
+        if path:
+            Path(path).write_text(self._last_mail_report.summary_text(), encoding="utf-8")
+
     # ---- Task routing ----
 
     def _on_task_updated(self, task_id: str) -> None:
@@ -399,6 +478,8 @@ class AppController(QObject):
             self.convertProgress.emit(info.progress, info.message or "")
         elif task_id == self._current_check_task_id:
             self.checkProgress.emit(info.progress, info.message or "")
+        elif task_id == self._current_mail_task_id:
+            self.mailProgress.emit(info.progress, info.message or "")
 
     def _on_task_finished(self, task_id: str) -> None:
         info = self._tasks.get_task_info(task_id)
@@ -427,6 +508,14 @@ class AppController(QObject):
             self.manageStatus.emit(msg)
             self.manageBusy.emit(False)
             asyncio.ensure_future(self._reload_accounts_async())
+        elif task_id == self._current_mail_task_id:
+            summary = ""
+            if info and isinstance(info.result, MailReport):
+                self._last_mail_report = info.result
+                summary = info.result.summary_text()
+            elif self._last_mail_report:
+                summary = self._last_mail_report.summary_text()
+            self.mailFinished.emit(task_id, summary)
 
 
 def main() -> int:
