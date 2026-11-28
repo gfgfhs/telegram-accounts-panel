@@ -13,9 +13,7 @@ ApplicationWindow {
     minimumHeight: 600
     title: "Панель управления Telegram-аккаунтами"
     color: Theme.background
-
     flags: Qt.Window
-
     property int currentPage: 0
 
     RowLayout {
@@ -47,13 +45,13 @@ ApplicationWindow {
                 Repeater {
                     model: [
                         { title: "Аккаунты", icon: "👤" },
+                        { title: "Управление", icon: "🛠️" },
                         { title: "Импорт", icon: "📥" },
                         { title: "Конвертация", icon: "🔄" },
                         { title: "Проверки", icon: "🔍" },
                         { title: "Рассылка", icon: "✉️" },
                         { title: "Задачи", icon: "📋" },
-                        { title: "Журнал", icon: "📜" },
-                        { title: "Настройки", icon: "⚙️" }
+                        { title: "Журнал", icon: "📜" }
                     ]
 
                     delegate: Rectangle {
@@ -70,11 +68,7 @@ ApplicationWindow {
                             anchors.rightMargin: Theme.spacingMedium
                             spacing: Theme.spacingMedium
 
-                            Text {
-                                text: modelData.icon
-                                font.pixelSize: 18
-                            }
-
+                            Text { text: modelData.icon; font.pixelSize: 18 }
                             Text {
                                 text: modelData.title
                                 color: root.currentPage === index ? Theme.accent : Theme.textPrimary
@@ -119,7 +113,7 @@ ApplicationWindow {
                 anchors.margins: Theme.spacingLarge
                 currentIndex: root.currentPage
 
-                // Page 0: Accounts
+                // 0 Accounts
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -134,26 +128,10 @@ ApplicationWindow {
                                 font.bold: true
                             }
                             Item { Layout.fillWidth: true }
-                            AppButton {
-                                text: "Обновить"
-                                buttonType: "secondary"
-                                onClicked: appController.reload_accounts()
-                            }
-                            AppButton {
-                                text: "Загрузить 500 тестовых"
-                                buttonType: "secondary"
-                                onClicked: appController.load_test_accounts()
-                            }
-                            AppButton {
-                                text: "Выбрать все"
-                                buttonType: "secondary"
-                                onClicked: accountsModel.select_all()
-                            }
-                            AppButton {
-                                text: "Снять выбор"
-                                buttonType: "secondary"
-                                onClicked: accountsModel.clear_selection()
-                            }
+                            AppButton { text: "Обновить"; buttonType: "secondary"; onClicked: appController.reload_accounts() }
+                            AppButton { text: "500 тестовых"; buttonType: "secondary"; onClicked: appController.load_test_accounts() }
+                            AppButton { text: "Выбрать все"; buttonType: "secondary"; onClicked: accountsModel.select_all() }
+                            AppButton { text: "Снять выбор"; buttonType: "secondary"; onClicked: accountsModel.clear_selection() }
                         }
                         ListView {
                             id: accountsList
@@ -201,12 +179,22 @@ ApplicationWindow {
                     }
                 }
 
+                // 1 Manage
+                ManagePage { }
+
+                // 2 Import
                 ImportPage { }
+
+                // 3 Convert
                 ConvertPage { }
+
+                // 4 Checks
                 ChecksPage { }
 
+                // 5 Mailing placeholder
                 PagePlaceholder { title: "Рассылка"; description: "Массовая и одиночная рассылка сообщений." }
 
+                // 6 Tasks
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -221,16 +209,8 @@ ApplicationWindow {
                                 font.bold: true
                             }
                             Item { Layout.fillWidth: true }
-                            AppButton {
-                                text: "Демо-задача"
-                                buttonType: "primary"
-                                onClicked: appController.start_demo_task()
-                            }
-                            AppButton {
-                                text: "Тест async (5 с)"
-                                buttonType: "secondary"
-                                onClicked: asyncBridge.start_test_task()
-                            }
+                            AppButton { text: "Демо-задача"; buttonType: "primary"; onClicked: appController.start_demo_task() }
+                            AppButton { text: "Тест async"; buttonType: "secondary"; onClicked: asyncBridge.start_test_task() }
                         }
                         ListView {
                             id: tasksList
@@ -290,12 +270,13 @@ ApplicationWindow {
                         Text { id: asyncStatus; text: ""; color: Theme.accent; font.pixelSize: 13 }
                         Connections {
                             target: asyncBridge
-                            function onTestTaskProgress(value) { asyncStatus.text = "Async тест: " + value + " %" }
+                            function onTestTaskProgress(value) { asyncStatus.text = "Async: " + value + " %" }
                             function onTestTaskFinished(message) { asyncStatus.text = message }
                         }
                     }
                 }
 
+                // 7 Log
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -345,8 +326,6 @@ ApplicationWindow {
                         }
                     }
                 }
-
-                PagePlaceholder { title: "Настройки"; description: "Параметры хранилища, лимиты подключений и пути." }
             }
         }
     }
