@@ -3,6 +3,7 @@ ImportPage 1.0 ImportPage.qml
 ConvertPage 1.0 ConvertPage.qml
 ChecksPage 1.0 ChecksPage.qml
 ManagePage 1.0 ManagePage.qml
+MailingPage 1.0 MailingPage.qml
 Card 1.0 components/Card.qml
 AppButton 1.0 components/AppButton.qml
 Badge 1.0 components/Badge.qml
