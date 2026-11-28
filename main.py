@@ -103,8 +103,6 @@ class AppController(QObject):
         self._tasks.cancel(task_id)
         self._log.info("Cancel requested for task %s", task_id)
 
-    # ---- Import ----
-
     @Slot()
     def pick_import_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(
@@ -156,9 +154,7 @@ class AppController(QObject):
             try:
                 Path(path).write_text(self._last_import_report.summary_text(), encoding="utf-8")
             except Exception as exc:  # noqa: BLE001
-                self._log.error("Failed to save report: %s", exp)
-
-    # ---- Convert ----
+                self._log.error("Failed to save report: %s", exc)
 
     @Slot(result=str)
     def convert_output_dir(self) -> str:
@@ -210,9 +206,7 @@ class AppController(QObject):
             try:
                 Path(path).write_text(self._last_convert_report.summary_text(), encoding="utf-8")
             except Exception as exc:  # noqa: BLE001
-                self._log.error("Failed to save report: %s", exp)
-
-    # ---- Checks ----
+                self._log.error("Failed to save report: %s", exc)
 
     def _start_check(self, ids: List[int], check_spam: bool) -> None:
         if not ids:
@@ -260,9 +254,7 @@ class AppController(QObject):
             try:
                 Path(path).write_text(self._last_check_report.summary_text(), encoding="utf-8")
             except Exception as exc:  # noqa: BLE001
-                self._log.error("Failed to save report: %s", exp)
-
-    # ---- Task routing ----
+                self._log.error("Failed to save report: %s", exc)
 
     def _on_task_updated(self, task_id: str) -> None:
         info = self._tasks.get_task_info(task_id)
