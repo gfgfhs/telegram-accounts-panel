@@ -1,32 +1,51 @@
 # Telegram Accounts Panel
 
-Portable Windows desktop application for mass management of Telegram accounts.
+Portable Windows desktop app for mass management of Telegram accounts.
+
+## Features
+
+- Import tdata / Telethon / Pyrogram sessions
+- Convert between formats
+- Health checks (alive, spamblock, frozen, 2FA)
+- Groups, tags, notes, profile updates, sessions, 777000 codes
+- Launch Telegram Portable with account tdata
+- Multi-account mailing with FloodWait handling
+- Settings stored next to the executable (`data/`)
 
 ## Status
 
-| Stage | Status |
-|-------|--------|
-| 1 Framework | done |
-| 2 Import | done |
-| 3 Conversion | done |
-| 4 Checks | done |
-| 5 Account management | done |
-| **6 Mailing** | **done** |
-| 7 Build / polish | next |
+All planned stages (1–7) implemented.
 
-### Stage 6 — Mailing
-
-- Multi-account send (rotate or each-to-all)
-- Text + optional media attachment
-- Random delay between messages
-- FloodWait auto-wait + retry
-- Progress + report export
-
-## Run
+## Run from source
 
 ```bash
 pip install -r requirements.txt
 python main.py
+```
+
+## Build portable .exe (Windows)
+
+```bat
+build_nuitka.bat
+```
+
+Result: `dist\TelegramAccountsPanel.exe`
+
+Copy the exe anywhere. On first run it creates `data/` beside itself (DB, sessions, logs, settings).
+
+Optional: put `Telegram.exe` in `data\Telegram\` for Portable launch.
+
+## Layout
+
+```
+TelegramAccountsPanel.exe
+data/
+  accounts.db
+  settings.json
+  sessions/
+  logs/
+  export/
+  Telegram/          # optional Telegram.exe
 ```
 
 ## License
