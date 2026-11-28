@@ -10,20 +10,18 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, List, Optional, Sequence
 
 from app.core.log import get_logger
-from app.core.paths import BASE_DIR, DATA_DIR, absolute_from_relative, ensure_dirs
+from app.core.paths import BASE_DIR, DATA_DIR, absolute_from_relative
 from app.core.task_manager import TaskInfo, TaskManager
-from app.services.client_factory import ManagedClient, open_client
+from app.services.client_factory import open_client
 from app.storage.db import Database
 
 log = get_logger()
 
-# Official Telegram login notification peer
 TELEGRAM_SERVICE_ID = 777000
 
 
@@ -78,15 +76,9 @@ class BatchActionReport:
 
 
 class AccountManager:
-    """High-level account operations."""
-
     def __init__(self, db: Database, task_manager: Optional[TaskManager] = None) -> None:
         self.db = db
         self.tasks = task_manager
-
-    # ------------------------------------------------------------------
-    # Metadata (group / tags / note) — local DB only
-    # ------------------------------------------------------------------
 
     async def update_metadata(
         self,
@@ -119,7 +111,6 @@ class AccountManager:
         return report
 
     async def add_tags_many(self, account_ids: Sequence[int], new_tags: str) -> BatchActionReport:
-        """Append comma-separated tags to each account (deduplicated)."""
         report = BatchActionReport(total=len(account_ids))
         add = [t.strip() for t in new_tags.split(",") if t.strip()]
         for aid in account_ids:
@@ -137,10 +128,6 @@ class AccountManager:
             else:
                 report.failed += 1
         return report
-
-    # ------------------------------------------------------------------
-    # Active sessions
-    # ------------------------------------------------------------------
 
     async def list_sessions(self, account: dict[str, Any]) -> List[SessionInfo]:
         async with open_client(account) as managed:
@@ -167,7 +154,6 @@ class AccountManager:
                     )
                 return out
 
-            # Pyrogram
             sessions = await managed.client.get_active_sessions()
             out = []
             for a in sessions.sessions:
@@ -198,7 +184,6 @@ class AccountManager:
             return True
 
     async def terminate_other_sessions(self, account: dict[str, Any]) -> int:
-        """Terminate all sessions except the current one. Returns count terminated."""
         sessions = await self.list_sessions(account)
         count = 0
         for s in sessions:
@@ -210,10 +195,6 @@ class AccountManager:
             except Exception as exc:  # noqa: BLE001
                 log.warning("Failed to terminate session %s: %s", s.hash, exp)
         return count
-
-    # ------------------------------------------------------------------
-    # Profile
-    # ------------------------------------------------------------------
 
     async def update_profile(
         self,
@@ -291,14 +272,9 @@ class AccountManager:
 
         return report
 
-    # ------------------------------------------------------------------
-    # Login codes from 777000
-    # ------------------------------------------------------------------
-
     async def fetch_login_codes(
         self, account: dict[str, Any], limit: int = 10
     ) -> List[LoginCode]:
-        """Read recent messages from Telegram (777000) and extract numeric codes."""
         codes: List[LoginCode] = []
         pattern = re.compile(r"\b(\d{5,6})\b")
 
@@ -309,7 +285,6 @@ class AccountManager:
                     text = m.message or ""
                     found = pattern.findall(text)
                     if found:
-                        # Prefer the first code-looking number
                         codes.append(
                             LoginCode(
                                 code=found[0],
@@ -331,15 +306,10 @@ class AccountManager:
                         )
         return codes
 
-    # ------------------------------------------------------------------
-    # Launch Telegram Portable
-    # ------------------------------------------------------------------
-
     def find_telegram_exe(self, custom_path: Optional[str] = None) -> Optional[Path]:
         candidates: List[Path] = []
         if custom_path:
             candidates.append(Path(custom_path))
-        # Next to the app / in data
         candidates.extend(
             [
                 BASE_DIR / "Telegram" / "Telegram.exe",
@@ -348,14 +318,12 @@ class AccountManager:
                 DATA_DIR / "portable" / "Telegram.exe",
             ]
         )
-        # Common install locations (Windows)
         local = os.environ.get("LOCALAPPDATA", "")
         if local:
             candidates.append(Path(local) / "Telegram Desktop" / "Telegram.exe")
         pf = os.environ.get("PROGRAMFILES", "")
         if pf:
             candidates.append(Path(pf) / "Telegram Desktop" / "Telegram.exe")
-
         for p in candidates:
             if p.is_file():
                 return p
@@ -367,13 +335,6 @@ class AccountManager:
         *,
         telegram_exe: Optional[str] = None,
     ) -> ActionResult:
-        """
-        Launch Telegram Desktop with this account's tdata via -workdir.
-
-        - For format=tdata: workdir is the parent of the tdata folder (Telegram expects
-          workdir/tdata structure), or the session folder itself if it is already named tdata.
-        - For telethon/pyrogram: converts is NOT done here; user should convert to tdata first.
-        """
         aid = int(account["id"])
         fmt = (account.get("format") or "").lower()
         rel = account.get("session_path") or ""
@@ -397,11 +358,9 @@ class AccountManager:
                 "Telegram.exe not found. Place portable build in data/Telegram/ or set path.",
             )
 
-        # Telegram -workdir points to the folder that CONTAINS tdata
         if session_path.name.lower() == "tdata":
             workdir = session_path.parent
         else:
-            # session_path is the tdata folder with another name — stage a temp workdir
             workdir = DATA_DIR / "portable_run" / f"acc_{aid}"
             tdata_link = workdir / "tdata"
             workdir.mkdir(parents=True, exist_ok=True)
@@ -411,7 +370,6 @@ class AccountManager:
                 else:
                     shutil.rmtree(tdata_link, ignore_errors=True)
             try:
-                # Prefer junction/symlink; fall back to copytree for portability
                 os.symlink(str(session_path), str(tdata_link), target_is_directory=True)
             except OSError:
                 shutil.copytree(session_path, tdata_link)
