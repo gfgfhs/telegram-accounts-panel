@@ -101,7 +101,7 @@ Item {
                                 wrapMode: TextEdit.Wrap
                                 color: Theme.textPrimary
                                 font.pixelSize: 13
-                                placeholderText: "Текст сообщения…"
+                                placeholderText: "Текст сообщения..."
                                 background: Rectangle { color: Theme.background; radius: 6; border.color: Theme.border }
                                 onTextChanged: root.messageText = text
                             }
@@ -151,7 +151,7 @@ Item {
                             checked: true
                             onCheckedChanged: root.rotateAccounts = checked
                             contentItem: Text {
-                                text: "Ротация ຎ8аккаунтов (каждый получатель — следующий аккаунт)"
+                                text: "Ротация аккаунтов (каждый получатель — следующий аккаунт)"
                                 color: Theme.textPrimary
                                 font.pixelSize: 13
                                 leftPadding: rotateBox.indicator.width + 8
@@ -211,7 +211,7 @@ Item {
 
                         RowLayout {
                             Text {
-                                text: root.sending ? "Рассылка идёт…" : "Последняя рассылка"
+                                text: root.sending ? "Рассылка идёт..." : "Последняя рассылка"
                                 color: Theme.textPrimary
                                 font.bold: true
                                 Layout.fillWidth: true
@@ -280,7 +280,7 @@ Item {
         function onMailStarted(taskId) {
             root.sending = true
             root.progressValue = 0
-            root.progressMessage = "Подготовка…"
+            root.progressMessage = "Подготовка..."
             root.reportText = ""
         }
         function onMailProgress(value, message) {
