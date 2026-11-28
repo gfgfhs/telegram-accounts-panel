@@ -63,10 +63,10 @@ class BatchActionReport:
 
     def summary_text(self) -> str:
         lines = [
-            "Отчёт операции",
-            f"Всего:    {self.total}",
-            f"Успешно: {self.success}",
-            f"Ошибок:  {self.failed}",
+            "Report",
+            f"Total:   {self.total}",
+            f"OK:      {self.success}",
+            f"Failed:  {self.failed}",
             "",
         ]
         for it in self.items:
@@ -192,8 +192,8 @@ class AccountManager:
             try:
                 if await self.terminate_session(account, s.hash):
                     count += 1
-            except Exception as exc:  # noqa: BLE001
-                log.warning("Failed to terminate session %s: %s", s.hash, exp)
+            except Exception as err:  # noqa: BLE001
+                log.warning("Failed to terminate session %s: %s", s.hash, err)
         return count
 
     async def update_profile(
@@ -234,8 +234,8 @@ class AccountManager:
                     username=getattr(me, "username", None),
                 )
             return ActionResult(aid, True, "profile updated")
-        except Exception as exc:  # noqa: BLE001
-            return ActionResult(aid, False, str(exc)[:200])
+        except Exception as err:  # noqa: BLE001
+            return ActionResult(aid, False, str(err)[:200])
 
     async def update_profile_many(
         self,
@@ -382,5 +382,5 @@ class AccountManager:
                 stderr=subprocess.DEVNULL,
             )
             return ActionResult(aid, True, f"Launched with workdir={workdir}")
-        except Exception as exc:  # noqa: BLE001
-            return ActionResult(aid, False, str(exc)[:200])
+        except Exception as err:  # noqa: BLE001
+            return ActionResult(aid, False, str(err)[:200])
