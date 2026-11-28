@@ -201,16 +201,12 @@ ApplicationWindow {
                     }
                 }
 
-                // Page 1: Import
                 ImportPage { }
-
-                // Page 2: Convert
                 ConvertPage { }
+                ChecksPage { }
 
-                PagePlaceholder { title: "Проверки"; description: "Проверка работоспособности, спамблока и статусов аккаунтов." }
                 PagePlaceholder { title: "Рассылка"; description: "Массовая и одиночная рассылка сообщений." }
 
-                // Page 5: Tasks
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -300,7 +296,6 @@ ApplicationWindow {
                     }
                 }
 
-                // Page 6: Log
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
