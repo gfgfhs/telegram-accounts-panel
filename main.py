@@ -28,12 +28,10 @@ from app.services.converter import ConvertService, ConvertReport
 class AppController(QObject):
     """Thin controller exposed to QML for actions that need Python logic."""
 
-    # Import signals
-    importStarted = Signal(str)           # task_id
-    importFinished = Signal(str, str)     # task_id, summary_text
-    importProgress = Signal(int, str)     # progress 0-100, message
+    importStarted = Signal(str)
+    importFinished = Signal(str, str)
+    importProgress = Signal(int, str)
 
-    # Convert signals
     convertStarted = Signal(str)
     convertFinished = Signal(str, str)
     convertProgress = Signal(int, str)
@@ -61,14 +59,10 @@ class AppController(QObject):
         self._tasks.taskUpdated.connect(self._on_task_updated)
         self._tasks.taskFinished.connect(self._on_task_finished)
 
-    # ------------------------------------------------------------------
-    # Accounts
-    # ------------------------------------------------------------------
-
     @Slot()
     def load_test_accounts(self) -> None:
         self._accounts.generate_test_data(500)
-        self._log.info("Загружено 500 тестовых аккаунтов")
+        self._log.info("Loaded 500 test accounts")
 
     @Slot()
     def reload_accounts(self) -> None:
@@ -78,14 +72,10 @@ class AppController(QObject):
         try:
             rows = await self._db.list_accounts(limit=10000)
             self._accounts.set_accounts(rows)
-            self._log.info("Загружено %d аккаунтов из БД", len(rows))
+            self._log.info("Loaded %d accounts from DB", len(rows))
             self.accountsReloaded.emit()
         except Exception as exc:  # noqa: BLE001
-            self._log.exception("Ошибка загрузки аккаунтов: %s", exc)
-
-    # ------------------------------------------------------------------
-    # Demo / tasks
-    # ------------------------------------------------------------------
+            self._log.exception("Failed to load accounts: %s", exc)
 
     @Slot()
     def start_demo_task(self) -> None:
@@ -96,24 +86,20 @@ class AppController(QObject):
                 if info._cancel_event.is_set():
                     return
                 await asyncio.sleep(0.25)
-                self._tasks.update_progress(info.id, i, f"Шаг {i}/{total}")
+                self._tasks.update_progress(info.id, i, f"Step {i}/{total}")
 
-        task_id = self._tasks.submit("Демо-задача (5 с)", factory, total=20)
-        self._log.info("Запущена демо-задача %s", task_id)
+        task_id = self._tasks.submit("Demo task (5s)", factory, total=20)
+        self._log.info("Started demo task %s", task_id)
 
     @Slot(str)
     def cancel_task(self, task_id: str) -> None:
         self._tasks.cancel(task_id)
-        self._log.info("Запрошена отмена задачи %s", task_id)
-
-    # ------------------------------------------------------------------
-    # Import
-    # ------------------------------------------------------------------
+        self._log.info("Cancel requested for task %s", task_id)
 
     @Slot()
     def pick_import_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(
-            None, "Выберите папку с аккаунтами", str(Path.home())
+            None, "Select folder with accounts", str(Path.home())
         )
         if folder:
             self.start_import([folder])
@@ -121,7 +107,7 @@ class AppController(QObject):
     @Slot()
     def pick_import_archive(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            None, "Выберите архив", str(Path.home()),
+            None, "Select archive", str(Path.home()),
             "Archives (*.zip);;All files (*.*)",
         )
         if path:
@@ -131,23 +117,23 @@ class AppController(QObject):
     def start_import(self, paths: list) -> None:
         clean = [str(p) for p in paths if p]
         if not clean:
-            self._log.warning("Импорт: пустой список путей")
+            self._log.warning("Import: empty path list")
             return
 
-        self._log.info("Запуск импорта: %s", clean)
+        self._log.info("Starting import: %s", clean)
 
         async def factory(info: TaskInfo) -> None:
             svc = ImportService(self._db, self._tasks)
             report = await svc.import_paths(clean, task_info=info)
             info.result = report
             info.message = (
-                f"Импорт завершён: +{report.added}, "
-                f"дубли {report.duplicates}, битые {report.broken}, "
-                f"пароль {report.need_passcode}"
+                f"Import done: +{report.added}, "
+                f"dupes {report.duplicates}, broken {report.broken}, "
+                f"passcode {report.need_passcode}"
             )
             self._last_import_report = report
 
-        task_id = self._tasks.submit(f"Импорт ({len(clean)} путь/ей)", factory, total=0)
+        task_id = self._tasks.submit(f"Import ({len(clean)} path(s))", factory, total=0)
         self._current_import_task_id = task_id
         self.importStarted.emit(task_id)
 
@@ -156,20 +142,16 @@ class AppController(QObject):
         if self._last_import_report is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            None, "Сохранить отчёт импорта",
+            None, "Save import report",
             str(DATA_DIR / "import_report.txt"),
             "Text files (*.txt);;All files (*.*)",
         )
         if path:
             try:
                 Path(path).write_text(self._last_import_report.summary_text(), encoding="utf-8")
-                self._log.info("Отчёт импорта сохранён: %s", path)
+                self._log.info("Import report saved: %s", path)
             except Exception as exc:  # noqa: BLE001
-                self._log.error("Не удалось сохранить отчёт: %s", exc)
-
-    # ------------------------------------------------------------------
-    # Convert
-    # ------------------------------------------------------------------
+                self._log.error("Failed to save report: %s", exc)
 
     @Slot(result=str)
     def convert_output_dir(self) -> str:
@@ -178,7 +160,7 @@ class AppController(QObject):
     @Slot()
     def pick_convert_output_dir(self) -> None:
         folder = QFileDialog.getExistingDirectory(
-            None, "Папка для сохранения конвертированных сессий",
+            None, "Output folder for converted sessions",
             self._convert_output_dir,
         )
         if folder:
@@ -186,20 +168,19 @@ class AppController(QObject):
 
     @Slot(str, bool)
     def start_convert(self, target_format: str, verify: bool = False) -> None:
-        """Convert currently selected accounts to target_format."""
         ids = self._accounts.selected_ids()
         if not ids:
-            self._log.warning("Конвертация: нет выбранных аккаунтов")
+            self._log.warning("Convert: no accounts selected")
             return
 
         target = (target_format or "").strip().lower()
         if target not in ("tdata", "telethon", "pyrogram"):
-            self._log.warning("Неизвестный целевой формат: %s", target)
+            self._log.warning("Unknown target format: %s", target)
             return
 
         out_dir = self._convert_output_dir
         self._log.info(
-            "Конвертация %d аккаунтов → %s в %s (verify=%s)",
+            "Convert %d accounts -> %s into %s (verify=%s)",
             len(ids), target, out_dir, verify,
         )
 
@@ -210,13 +191,12 @@ class AppController(QObject):
             )
             info.result = report
             info.message = (
-                f"Конвертация завершена: успешно {report.success}, "
-                f"ошибок {report.failed}"
+                f"Convert done: ok {report.success}, failed {report.failed}"
             )
             self._last_convert_report = report
 
         task_id = self._tasks.submit(
-            f"Конвертация → {target} ({len(ids)})",
+            f"Convert -> {target} ({len(ids)})",
             factory,
             total=len(ids),
         )
@@ -228,20 +208,16 @@ class AppController(QObject):
         if self._last_convert_report is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            None, "Сохранить отчёт конвертации",
+            None, "Save convert report",
             str(DATA_DIR / "convert_report.txt"),
             "Text files (*.txt);;All files (*.*)",
         )
         if path:
             try:
                 Path(path).write_text(self._last_convert_report.summary_text(), encoding="utf-8")
-                self._log.info("Отчёт конвертации сохранён: %s", path)
+                self._log.info("Convert report saved: %s", path)
             except Exception as exc:  # noqa: BLE001
-                self._log.error("Не удалось сохранить отчёт: %s", exp)
-
-    # ------------------------------------------------------------------
-    # Task signal routing
-    # ------------------------------------------------------------------
+                self._log.error("Failed to save report: %s", exc)
 
     def _on_task_updated(self, task_id: str) -> None:
         info = self._tasks.get_task_info(task_id)
@@ -277,7 +253,7 @@ def main() -> int:
     ensure_dirs()
     setup_logging()
     log = get_logger()
-    log.info("Запуск приложения")
+    log.info("Starting application")
 
     app = QApplication(sys.argv)
     app.setApplicationName("Telegram Accounts Panel")
@@ -312,11 +288,11 @@ def main() -> int:
         print("Failed to load QML", file=sys.stderr)
         return 1
 
-    log.info("Интерфейс загружен")
+    log.info("UI loaded")
 
     async def _startup() -> None:
         await db.connect()
-        log.info("База данных подключена: %s", db.db_path)
+        log.info("Database connected: %s", db.db_path)
         await controller._reload_accounts_async()
 
     QTimer.singleShot(0, lambda: asyncio.ensure_future(_startup()))
