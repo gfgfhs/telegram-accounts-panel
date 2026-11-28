@@ -24,11 +24,10 @@ from app.storage.db import Database
 from app.services.importer import ImportService, ImportReport
 from app.services.converter import ConvertService, ConvertReport
 from app.services.checker import CheckService, CheckReport
+from app.services.account_manager import AccountManager
 
 
 class AppController(QObject):
-    """Thin controller exposed to QML for actions that need Python logic."""
-
     importStarted = Signal(str)
     importFinished = Signal(str, str)
     importProgress = Signal(int, str)
@@ -40,6 +39,11 @@ class AppController(QObject):
     checkStarted = Signal(str)
     checkFinished = Signal(str, str)
     checkProgress = Signal(int, str)
+
+    manageStatus = Signal(str)
+    manageBusy = Signal(bool)
+    sessionsListed = Signal(str)
+    codesFetched = Signal(str)
 
     accountsReloaded = Signal()
 
@@ -54,6 +58,7 @@ class AppController(QObject):
         self._accounts = accounts_model
         self._tasks = task_manager
         self._db = db
+        self._mgr = AccountManager(db, task_manager)
         self._log = get_logger()
         self._last_import_report: Optional[ImportReport] = None
         self._last_convert_report: Optional[ConvertReport] = None
@@ -61,15 +66,24 @@ class AppController(QObject):
         self._current_import_task_id: Optional[str] = None
         self._current_convert_task_id: Optional[str] = None
         self._current_check_task_id: Optional[str] = None
+        self._current_profile_task_id: Optional[str] = None
         self._convert_output_dir: str = str(DATA_DIR / "export")
 
         self._tasks.taskUpdated.connect(self._on_task_updated)
         self._tasks.taskFinished.connect(self._on_task_finished)
 
+    def _selected_ids(self) -> List[int]:
+        return list(self._accounts.selected_ids())
+
+    async def _first_selected_account(self):
+        ids = self._selected_ids()
+        if not ids:
+            return None
+        return await self._db.get_account(int(ids[0]))
+
     @Slot()
     def load_test_accounts(self) -> None:
         self._accounts.generate_test_data(500)
-        self._log.info("Loaded 500 test accounts")
 
     @Slot()
     def reload_accounts(self) -> None:
@@ -79,7 +93,6 @@ class AppController(QObject):
         try:
             rows = await self._db.list_accounts(limit=10000)
             self._accounts.set_accounts(rows)
-            self._log.info("Loaded %d accounts from DB", len(rows))
             self.accountsReloaded.emit()
         except Exception as exc:  # noqa: BLE001
             self._log.exception("Failed to load accounts: %s", exc)
@@ -95,27 +108,24 @@ class AppController(QObject):
                 await asyncio.sleep(0.25)
                 self._tasks.update_progress(info.id, i, f"Step {i}/{total}")
 
-        task_id = self._tasks.submit("Demo task (5s)", factory, total=20)
-        self._log.info("Started demo task %s", task_id)
+        self._tasks.submit("Demo task (5s)", factory, total=20)
 
     @Slot(str)
     def cancel_task(self, task_id: str) -> None:
         self._tasks.cancel(task_id)
-        self._log.info("Cancel requested for task %s", task_id)
+
+    # ---- Import ----
 
     @Slot()
     def pick_import_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(
-            None, "Select folder with accounts", str(Path.home())
-        )
+        folder = QFileDialog.getExistingDirectory(None, "Select folder", str(Path.home()))
         if folder:
             self.start_import([folder])
 
     @Slot()
     def pick_import_archive(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            None, "Select archive", str(Path.home()),
-            "Archives (*.zip);;All files (*.*)",
+            None, "Select archive", str(Path.home()), "Archives (*.zip);;All files (*.*)"
         )
         if path:
             self.start_import([path])
@@ -124,37 +134,29 @@ class AppController(QObject):
     def start_import(self, paths: list) -> None:
         clean = [str(p) for p in paths if p]
         if not clean:
-            self._log.warning("Import: empty path list")
             return
 
         async def factory(info: TaskInfo) -> None:
             svc = ImportService(self._db, self._tasks)
             report = await svc.import_paths(clean, task_info=info)
             info.result = report
-            info.message = (
-                f"Import done: +{report.added}, dupes {report.duplicates}, "
-                f"broken {report.broken}, passcode {report.need_passcode}"
-            )
             self._last_import_report = report
 
-        task_id = self._tasks.submit(f"Import ({len(clean)} path(s))", factory, total=0)
-        self._current_import_task_id = task_id
-        self.importStarted.emit(task_id)
+        tid = self._tasks.submit(f"Import ({len(clean)})", factory, total=0)
+        self._current_import_task_id = tid
+        self.importStarted.emit(tid)
 
     @Slot()
     def save_import_report(self) -> None:
-        if self._last_import_report is None:
+        if not self._last_import_report:
             return
         path, _ = QFileDialog.getSaveFileName(
-            None, "Save import report",
-            str(DATA_DIR / "import_report.txt"),
-            "Text files (*.txt);;All files (*.*)",
+            None, "Save report", str(DATA_DIR / "import_report.txt"), "Text (*.txt)"
         )
         if path:
-            try:
-                Path(path).write_text(self._last_import_report.summary_text(), encoding="utf-8")
-            except Exception as exc:  # noqa: BLE001
-                self._log.error("Failed to save report: %s", exc)
+            Path(path).write_text(self._last_import_report.summary_text(), encoding="utf-8")
+
+    # ---- Convert ----
 
     @Slot(result=str)
     def convert_output_dir(self) -> str:
@@ -162,17 +164,14 @@ class AppController(QObject):
 
     @Slot()
     def pick_convert_output_dir(self) -> None:
-        folder = QFileDialog.getExistingDirectory(
-            None, "Output folder for converted sessions", self._convert_output_dir
-        )
+        folder = QFileDialog.getExistingDirectory(None, "Output folder", self._convert_output_dir)
         if folder:
             self._convert_output_dir = folder
 
     @Slot(str, bool)
     def start_convert(self, target_format: str, verify: bool = False) -> None:
-        ids = self._accounts.selected_ids()
+        ids = self._selected_ids()
         if not ids:
-            self._log.warning("Convert: no accounts selected")
             return
         target = (target_format or "").strip().lower()
         if target not in ("tdata", "telethon", "pyrogram"):
@@ -184,77 +183,211 @@ class AppController(QObject):
                 ids, target, self._convert_output_dir, verify=verify, task_info=info
             )
             info.result = report
-            info.message = f"Convert done: ok {report.success}, failed {report.failed}"
             self._last_convert_report = report
 
-        task_id = self._tasks.submit(
-            f"Convert -> {target} ({len(ids)})", factory, total=len(ids)
-        )
-        self._current_convert_task_id = task_id
-        self.convertStarted.emit(task_id)
+        tid = self._tasks.submit(f"Convert -> {target}", factory, total=len(ids))
+        self._current_convert_task_id = tid
+        self.convertStarted.emit(tid)
 
     @Slot()
     def save_convert_report(self) -> None:
-        if self._last_convert_report is None:
+        if not self._last_convert_report:
             return
         path, _ = QFileDialog.getSaveFileName(
-            None, "Save convert report",
-            str(DATA_DIR / "convert_report.txt"),
-            "Text files (*.txt);;All files (*.*)",
+            None, "Save report", str(DATA_DIR / "convert_report.txt"), "Text (*.txt)"
         )
         if path:
-            try:
-                Path(path).write_text(self._last_convert_report.summary_text(), encoding="utf-8")
-            except Exception as exc:  # noqa: BLE001
-                self._log.error("Failed to save report: %s", exc)
+            Path(path).write_text(self._last_convert_report.summary_text(), encoding="utf-8")
+
+    # ---- Checks ----
 
     def _start_check(self, ids: List[int], check_spam: bool) -> None:
         if not ids:
-            self._log.warning("Check: no accounts")
             return
 
         async def factory(info: TaskInfo) -> None:
             svc = CheckService(self._db, self._tasks, max_concurrent=10, pause_between=0.4)
             report = await svc.check_many(ids, check_spam=check_spam, task_info=info)
             info.result = report
-            info.message = (
-                f"Check done: active={report.active} dead={report.dead} "
-                f"spam={report.spamblock} errors={report.errors}"
-            )
             self._last_check_report = report
 
-        task_id = self._tasks.submit(f"Check ({len(ids)})", factory, total=len(ids))
-        self._current_check_task_id = task_id
-        self.checkStarted.emit(task_id)
+        tid = self._tasks.submit(f"Check ({len(ids)})", factory, total=len(ids))
+        self._current_check_task_id = tid
+        self.checkStarted.emit(tid)
 
     @Slot(bool)
     def start_check_selected(self, check_spam: bool = True) -> None:
-        ids = self._accounts.selected_ids()
-        self._start_check(ids, check_spam)
+        self._start_check(self._selected_ids(), check_spam)
 
     @Slot(bool)
     def start_check_all(self, check_spam: bool = True) -> None:
         async def run() -> None:
             rows = await self._db.list_accounts(limit=10000)
-            ids = [int(r["id"]) for r in rows]
-            self._start_check(ids, check_spam)
+            self._start_check([int(r["id"]) for r in rows], check_spam)
 
         asyncio.ensure_future(run())
 
     @Slot()
     def save_check_report(self) -> None:
-        if self._last_check_report is None:
+        if not self._last_check_report:
             return
         path, _ = QFileDialog.getSaveFileName(
-            None, "Save check report",
-            str(DATA_DIR / "check_report.txt"),
-            "Text files (*.txt);;All files (*.*)",
+            None, "Save report", str(DATA_DIR / "check_report.txt"), "Text (*.txt)"
         )
         if path:
+            Path(path).write_text(self._last_check_report.summary_text(), encoding="utf-8")
+
+    # ---- Manage ----
+
+    @Slot(str)
+    def set_group_selected(self, grp: str) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            self.manageStatus.emit("No accounts selected")
+            return
+        self.manageBusy.emit(True)
+
+        async def run() -> None:
+            report = await self._mgr.set_group_many(ids, grp)
+            await self._reload_accounts_async()
+            self.manageStatus.emit(
+                f"Group set: ok={report.success} failed={report.failed}"
+            )
+
+        asyncio.ensure_future(run())
+
+    @Slot(str)
+    def add_tags_selected(self, tags: str) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            self.manageStatus.emit("No accounts selected")
+            return
+        self.manageBusy.emit(True)
+
+        async def run() -> None:
+            report = await self._mgr.add_tags_many(ids, tags)
+            await self._reload_accounts_async()
+            self.manageStatus.emit(
+                f"Tags added: ok={report.success} failed={report.failed}"
+            )
+
+        asyncio.ensure_future(run())
+
+    @Slot(str)
+    def save_note_first_selected(self, note: str) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            self.manageStatus.emit("No accounts selected")
+            return
+        self.manageBusy.emit(True)
+
+        async def run() -> None:
+            ok = await self._mgr.update_metadata(int(ids[0]), note=note)
+            await self._reload_accounts_async()
+            self.manageStatus.emit("Note saved" if ok else "Failed to save note")
+
+        asyncio.ensure_future(run())
+
+    @Slot(str, str, str)
+    def update_profile_selected(self, first_name: str, last_name: str, about: str) -> None:
+        ids = self._selected_ids()
+        if not ids:
+            self.manageStatus.emit("No accounts selected")
+            return
+
+        fn = first_name.strip() or None
+        ln = last_name.strip() or None
+        ab = about.strip() or None
+
+        async def factory(info: TaskInfo) -> None:
+            report = await self._mgr.update_profile_many(
+                ids, first_name=fn, last_name=ln, about=ab, task_info=info
+            )
+            info.result = report
+            info.message = f"Profile: ok={report.success} failed={report.failed}"
+
+        tid = self._tasks.submit(f"Update profile ({len(ids)})", factory, total=len(ids))
+        self._current_profile_task_id = tid
+        self.manageBusy.emit(True)
+        self.manageStatus.emit("Profile update started…")
+
+    @Slot()
+    def list_sessions_first_selected(self) -> None:
+        self.manageBusy.emit(True)
+
+        async def run() -> None:
+            acc = await self._first_selected_account()
+            if not acc:
+                self.manageStatus.emit("No account selected")
+                return
             try:
-                Path(path).write_text(self._last_check_report.summary_text(), encoding="utf-8")
+                sessions = await self._mgr.list_sessions(acc)
+                lines = []
+                for s in sessions:
+                    cur = " [current]" if s.current else ""
+                    lines.append(
+                        f"{s.device} | {s.platform} | {s.app_name} {s.app_version} | "
+                        f"{s.ip} {s.country}{cur} hash={s.hash}"
+                    )
+                self.sessionsListed.emit("\n".join(lines) if lines else "(no sessions)")
+                self.manageStatus.emit(f"Sessions: {len(sessions)}")
             except Exception as exc:  # noqa: BLE001
-                self._log.error("Failed to save report: %s", exc)
+                self.manageStatus.emit(f"Sessions error: {exc}")
+
+        asyncio.ensure_future(run())
+
+    @Slot()
+    def terminate_other_sessions_first(self) -> None:
+        self.manageBusy.emit(True)
+
+        async def run() -> None:
+            acc = await self._first_selected_account()
+            if not acc:
+                self.manageStatus.emit("No account selected")
+                return
+            try:
+                n = await self._mgr.terminate_other_sessions(acc)
+                self.manageStatus.emit(f"Terminated {n} other session(s)")
+            except Exception as exc:  # noqa: BLE001
+                self.manageStatus.emit(f"Terminate error: {exc}")
+
+        asyncio.ensure_future(run())
+
+    @Slot()
+    def fetch_codes_first_selected(self) -> None:
+        self.manageBusy.emit(True)
+
+        async def run() -> None:
+            acc = await self._first_selected_account()
+            if not acc:
+                self.manageStatus.emit("No account selected")
+                return
+            try:
+                codes = await self._mgr.fetch_login_codes(acc)
+                if not codes:
+                    self.codesFetched.emit("(no codes found in 777000)")
+                else:
+                    lines = [f"{c.code}  —  {c.message[:80]}" for c in codes]
+                    self.codesFetched.emit("\n".join(lines))
+                self.manageStatus.emit(f"Codes found: {len(codes)}")
+            except Exception as exc:  # noqa: BLE001
+                self.manageStatus.emit(f"Codes error: {exc}")
+
+        asyncio.ensure_future(run())
+
+    @Slot()
+    def launch_portable_first_selected(self) -> None:
+        async def run() -> None:
+            acc = await self._first_selected_account()
+            if not acc:
+                self.manageStatus.emit("No account selected")
+                return
+            res = self._mgr.launch_portable(acc)
+            self.manageStatus.emit(res.message if res.ok else f"Error: {res.message}")
+
+        asyncio.ensure_future(run())
+
+    # ---- Task routing ----
 
     def _on_task_updated(self, task_id: str) -> None:
         info = self._tasks.get_task_info(task_id)
@@ -274,8 +407,6 @@ class AppController(QObject):
             if info and isinstance(info.result, ImportReport):
                 self._last_import_report = info.result
                 summary = info.result.summary_text()
-            elif self._last_import_report:
-                summary = self._last_import_report.summary_text()
             self.importFinished.emit(task_id, summary)
             asyncio.ensure_future(self._reload_accounts_async())
         elif task_id == self._current_convert_task_id:
@@ -283,17 +414,18 @@ class AppController(QObject):
             if info and isinstance(info.result, ConvertReport):
                 self._last_convert_report = info.result
                 summary = info.result.summary_text()
-            elif self._last_convert_report:
-                summary = self._last_convert_report.summary_text()
             self.convertFinished.emit(task_id, summary)
         elif task_id == self._current_check_task_id:
             summary = ""
             if info and isinstance(info.result, CheckReport):
                 self._last_check_report = info.result
                 summary = info.result.summary_text()
-            elif self._last_check_report:
-                summary = self._last_check_report.summary_text()
             self.checkFinished.emit(task_id, summary)
+            asyncio.ensure_future(self._reload_accounts_async())
+        elif task_id == self._current_profile_task_id:
+            msg = info.message if info else "Profile update finished"
+            self.manageStatus.emit(msg)
+            self.manageBusy.emit(False)
             asyncio.ensure_future(self._reload_accounts_async())
 
 
