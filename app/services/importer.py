@@ -295,7 +295,7 @@ async def run_import_task(
         svc = ImportService(db, task_manager)
         report = await svc.import_paths(paths, passcodes=passcodes, task_info=info)
         info.message = (
-            f"И intermпорт завершён: +{report.added}, "
+            f"Импорт завершён: +{report.added}, "
             f"дубли {report.duplicates}, битые {report.broken}, "
             f"пароль {report.need_passcode}"
         )
