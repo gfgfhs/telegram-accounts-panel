@@ -113,7 +113,6 @@ ApplicationWindow {
                 anchors.margins: Theme.spacingLarge
                 currentIndex: root.currentPage
 
-                // 0 Accounts
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -179,22 +178,12 @@ ApplicationWindow {
                     }
                 }
 
-                // 1 Manage
                 ManagePage { }
-
-                // 2 Import
                 ImportPage { }
-
-                // 3 Convert
                 ConvertPage { }
-
-                // 4 Checks
                 ChecksPage { }
+                MailingPage { }
 
-                // 5 Mailing placeholder
-                PagePlaceholder { title: "Рассылка"; description: "Массовая и одиночная рассылка сообщений." }
-
-                // 6 Tasks
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -276,7 +265,6 @@ ApplicationWindow {
                     }
                 }
 
-                // 7 Log
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
