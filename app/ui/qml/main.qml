@@ -119,7 +119,7 @@ ApplicationWindow {
                 anchors.margins: Theme.spacingLarge
                 currentIndex: root.currentPage
 
-                // Page 0: Accounts - full implementation in local; simplified here for size
+                // Page 0: Accounts
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -134,6 +134,11 @@ ApplicationWindow {
                                 font.bold: true
                             }
                             Item { Layout.fillWidth: true }
+                            AppButton {
+                                text: "Обновить"
+                                buttonType: "secondary"
+                                onClicked: appController.reload_accounts()
+                            }
                             AppButton {
                                 text: "Загрузить 500 тестовых"
                                 buttonType: "secondary"
@@ -196,11 +201,14 @@ ApplicationWindow {
                     }
                 }
 
-                PagePlaceholder { title: "Импорт"; description: "Импорт tdata, Telethon и Pyrogram сессий из папок и архивов." }
+                // Page 1: Import
+                ImportPage { }
+
                 PagePlaceholder { title: "Конвертация"; description: "Конвертация сессий между tdata, Telethon и Pyrogram." }
                 PagePlaceholder { title: "Проверки"; description: "Проверка работоспособности, спамблока и статусов аккаунтов." }
                 PagePlaceholder { title: "Рассылка"; description: "Массовая и одиночная рассылка сообщений." }
 
+                // Page 5: Tasks
                 Item {
                     ColumnLayout {
                         anchors.fill: parent
@@ -290,6 +298,7 @@ ApplicationWindow {
                     }
                 }
 
+                // Page 6: Log
                 Item {
                     ColumnLayout {
                         anchors.fill: parent

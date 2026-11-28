@@ -48,7 +48,7 @@ data/            # created at runtime (sessions, logs, db)
 - Logging with file rotation + live UI log
 - TaskManager (queue, progress, cancel, concurrency limit)
 
-**Stage 2 (Account import) — in progress**
+**Stage 2 (Account import) — completed**
 
 - [x] 2.1 Recursive scanner (tdata + .session)
 - [x] 2.2 Zip archive support
@@ -56,8 +56,10 @@ data/            # created at runtime (sessions, logs, db)
 - [x] 2.4 / 2.5 Offline Telethon & Pyrogram session readers
 - [x] 2.6 tdata reader via opentele (passcode support)
 - [x] 2.7 Session storage into `data/sessions`
-- [x] 2.8 ImportService + ImportReport (found / added / duplicates / broken / need_passcode)
-- [ ] 2.9 Import screen in QML (drag-and-drop, progress, report dialog)
+- [x] 2.8 ImportService + ImportReport
+- [x] 2.9 Import screen (drag-and-drop, folder/zip picker, progress, report, save .txt)
+
+**Next: Stage 3 — Session conversion**
 
 ## Running (development)
 
