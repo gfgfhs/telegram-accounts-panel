@@ -12,11 +12,13 @@ ApplicationWindow {
     minimumHeight: 650
     title: "Панель управления Telegram-аккаунтами"
     color: Theme.background
+    // Безрамочное окно со своей панелью заголовка (ТЗ: опция). Чтобы вернуть стандартную
+    // рамку Windows - замените flags на Qt.Window и уберите TitleBar и ResizeEdge.
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     property int currentPage: 0
     property int runningTasks: 0
 
-    // Тёмная палитра для стандартных контролов (ScrollBar, TextArea, меню, подсказки)
     palette {
         window: Theme.background
         windowText: Theme.textPrimary
@@ -43,155 +45,186 @@ ApplicationWindow {
 
     onCurrentPageChanged: pageFade.restart()
 
-    RowLayout {
+    function goTo(page) { root.currentPage = page }
+
+    ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // ---------------- Боковая панель ----------------
-        Rectangle {
-            Layout.preferredWidth: Theme.sideMenuWidth
-            Layout.fillHeight: true
-            color: Theme.sidebar
-
-            Rectangle {
-                anchors.right: parent.right
-                width: 1
-                height: parent.height
-                color: Theme.border
-            }
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: Theme.spacingMedium
-                spacing: 4
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 8
-                    Layout.bottomMargin: Theme.spacingLarge
-                    Layout.leftMargin: 6
-                    spacing: 10
-
-                    Rectangle {
-                        Layout.preferredWidth: 38
-                        Layout.preferredHeight: 38
-                        radius: 12
-                        color: Theme.accent
-                        Text {
-                            anchors.centerIn: parent
-                            text: "\uE724"
-                            font.family: Theme.iconFont
-                            font.pixelSize: 18
-                            color: Theme.onAccent
-                        }
-                    }
-                    ColumnLayout {
-                        spacing: 0
-                        Text {
-                            text: "TG Panel"
-                            color: Theme.textPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeLarge
-                            font.bold: true
-                        }
-                        Text {
-                            text: "Управление аккаунтами"
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                        }
-                    }
-                }
-
-                Repeater {
-                    model: root.navItems
-                    delegate: NavItem {
-                        required property int index
-                        required property var modelData
-                        title: modelData.title
-                        glyph: modelData.glyph
-                        active: root.currentPage === index
-                        badgeCount: index === 6 ? root.runningTasks : 0
-                        onClicked: root.currentPage = index
-                    }
-                }
-
-                Item { Layout.fillHeight: true }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 64
-                    radius: Theme.radiusMedium
-                    color: Theme.surface
-                    border.color: Theme.border
-                    border.width: 1
-
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 2
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: "Аккаунтов: " + accountsModel.total
-                            color: Theme.textPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeNormal
-                            font.bold: true
-                        }
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: "Выбрано: " + accountsModel.selectedCount
-                            color: accountsModel.selectedCount > 0 ? Theme.accent : Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeSmall
-                        }
-                    }
-                }
-
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "v1.0.0"
-                    color: Theme.textMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-            }
+        TitleBar {
+            Layout.fillWidth: true
+            window: root
+            title: root.title
         }
 
-        // ---------------- Контент ----------------
-        Rectangle {
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.background
+            spacing: 0
 
-            StackLayout {
-                id: stack
-                anchors.fill: parent
-                anchors.margins: 28
-                anchors.topMargin: 24
-                currentIndex: root.currentPage
+            // ---------------- Боковая панель ----------------
+            Rectangle {
+                Layout.preferredWidth: Theme.sideMenuWidth
+                Layout.fillHeight: true
+                color: Theme.sidebar
 
-                AccountsPage { onNavigate: function(page) { root.currentPage = page } }
-                ManagePage { }
-                ImportPage { }
-                ConvertPage { }
-                ChecksPage { }
-                MailingPage { }
-                TasksPage { }
-                LogPage { }
-                SettingsPage { }
+                Rectangle {
+                    anchors.right: parent.right
+                    width: 1
+                    height: parent.height
+                    color: Theme.border
+                }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Theme.spacingMedium
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 8
+                        Layout.bottomMargin: Theme.spacingLarge
+                        Layout.leftMargin: 6
+                        spacing: 10
+
+                        Rectangle {
+                            Layout.preferredWidth: 38
+                            Layout.preferredHeight: 38
+                            radius: 12
+                            color: Theme.accent
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\uE724"
+                                font.family: Theme.iconFont
+                                font.pixelSize: 18
+                                color: Theme.onAccent
+                            }
+                        }
+                        ColumnLayout {
+                            spacing: 0
+                            Text {
+                                text: "TG Panel"
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeLarge
+                                font.bold: true
+                            }
+                            Text {
+                                text: "Управление аккаунтами"
+                                color: Theme.textMuted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: root.navItems
+                        delegate: NavItem {
+                            required property int index
+                            required property var modelData
+                            title: modelData.title
+                            glyph: modelData.glyph
+                            active: root.currentPage === index
+                            badgeCount: index === 6 ? root.runningTasks : 0
+                            onClicked: root.currentPage = index
+                        }
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    Surface {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 64
+                        radius: Theme.radiusMedium
+                        shadow: false
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: 2
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Аккаунтов: " + accountsModel.total
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeNormal
+                                font.bold: true
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Выбрано: " + accountsModel.selectedCount
+                                color: accountsModel.selectedCount > 0 ? Theme.accent : Theme.textMuted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSmall
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "v1.0.0"
+                        color: Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeSmall
+                    }
+                }
             }
 
-            NumberAnimation {
-                id: pageFade
-                target: stack
-                property: "opacity"
-                from: 0
-                to: 1
-                duration: Theme.animNormal
-                easing.type: Easing.OutCubic
+            // ---------------- Контент ----------------
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: Theme.background
+
+                StackLayout {
+                    id: stack
+                    anchors.fill: parent
+                    anchors.margins: 28
+                    anchors.topMargin: 24
+                    currentIndex: root.currentPage
+
+                    AccountsPage { onNavigate: function(page) { root.goTo(page) } }
+                    ManagePage { }
+                    ImportPage { }
+                    ConvertPage { onNavigate: function(page) { root.goTo(page) } }
+                    ChecksPage { }
+                    MailingPage { onNavigate: function(page) { root.goTo(page) } }
+                    TasksPage { }
+                    LogPage { }
+                    SettingsPage { }
+                }
+
+                NumberAnimation {
+                    id: pageFade
+                    target: stack
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: Theme.animNormal
+                    easing.type: Easing.OutCubic
+                }
             }
         }
     }
+
+    // Тонкая рамка по краю окна
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        border.color: Theme.border
+        border.width: 1
+        z: 200
+    }
+
+    // Края для изменения размера
+    ResizeEdge { window: root; edges: Qt.LeftEdge;   z: 150; anchors.left: parent.left;   anchors.top: parent.top;    anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 10; width: 5 }
+    ResizeEdge { window: root; edges: Qt.RightEdge;  z: 150; anchors.right: parent.right; anchors.top: parent.top;    anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 10; width: 5 }
+    ResizeEdge { window: root; edges: Qt.TopEdge;    z: 150; anchors.top: parent.top;     anchors.left: parent.left;   anchors.right: parent.right;   anchors.leftMargin: 10; anchors.rightMargin: 10; height: 4 }
+    ResizeEdge { window: root; edges: Qt.BottomEdge; z: 150; anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right;   anchors.leftMargin: 10; anchors.rightMargin: 10; height: 5 }
+    ResizeEdge { window: root; edges: Qt.LeftEdge | Qt.TopEdge;     z: 151; anchors.left: parent.left;   anchors.top: parent.top;       width: 10; height: 10 }
+    ResizeEdge { window: root; edges: Qt.RightEdge | Qt.TopEdge;    z: 151; anchors.right: parent.right; anchors.top: parent.top;       width: 10; height: 10 }
+    ResizeEdge { window: root; edges: Qt.LeftEdge | Qt.BottomEdge;  z: 151; anchors.left: parent.left;   anchors.bottom: parent.bottom; width: 10; height: 10 }
+    ResizeEdge { window: root; edges: Qt.RightEdge | Qt.BottomEdge; z: 151; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 10; height: 10 }
 
     Toast {
         id: toast

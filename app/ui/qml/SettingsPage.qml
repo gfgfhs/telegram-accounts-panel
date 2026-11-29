@@ -6,276 +6,214 @@ import QtQuick.Layouts
 Item {
     id: root
 
-    property string statusMessage: ""
-
-    // Bound from controller on load / save
-    property int maxTasks: 20
-    property int maxChecks: 10
-    property real checkPause: 0.4
-    property real mailMin: 1.5
-    property real mailMax: 4.0
-    property bool mailRotate: true
-    property string telegramPath: ""
+    property string tgPath: ""
     property string convertDir: ""
+    property string errorText: ""
+
+    function num(s) { return parseFloat(String(s).replace(",", ".")) }
+
+    function save() {
+        var tasks = parseInt(fTasks.text), checks = parseInt(fChecks.text)
+        var pause = num(fPause.text), mmin = num(fMin.text), mmax = num(fMax.text)
+        if (isNaN(tasks) || tasks < 1 || isNaN(checks) || checks < 1) {
+            root.errorText = "Лимиты подключений — целые числа от 1"
+            return
+        }
+        if (isNaN(pause) || pause < 0 || isNaN(mmin) || mmin < 0 || isNaN(mmax) || mmax < 0) {
+            root.errorText = "Паузы укажите числами (секунды), например 0.5"
+            return
+        }
+        if (mmax < mmin) { var t = mmin; mmin = mmax; mmax = t }
+        root.errorText = ""
+        appController.save_settings(tasks, checks, pause, mmin, mmax, rotate.checked, root.tgPath, root.convertDir)
+    }
+
+    component PathRow: RowLayout {
+        id: pr
+        property string value: ""
+        property string placeholder: ""
+        signal pick()
+        Layout.fillWidth: true
+        spacing: 10
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 38
+            radius: Theme.radiusMedium
+            color: Theme.background
+            border.color: Theme.border
+            border.width: 1
+            Text {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                verticalAlignment: Text.AlignVCenter
+                text: pr.value !== "" ? pr.value : pr.placeholder
+                color: pr.value !== "" ? Theme.textPrimary : Theme.textMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeNormal
+                elide: Text.ElideMiddle
+            }
+        }
+        AppButton { text: "Выбрать…"; buttonType: "secondary"; onClicked: pr.pick() }
+    }
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: Theme.spacingMedium
+        spacing: 16
 
-        RowLayout {
+        PageHeader {
+            title: "Настройки"
+            subtitle: "Хранятся в data/settings.json рядом с программой"
+            AppButton { text: "Сбросить"; buttonType: "ghost"; onClicked: appController.reset_settings() }
+            AppButton { text: "Сохранить"; onClicked: root.save() }
+        }
+
+        Text {
             Layout.fillWidth: true
-            Text {
-                text: "Настройки"
-                color: Theme.textPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeHeader
-                font.bold: true
-            }
-            Item { Layout.fillWidth: true }
-            AppButton {
-                text: "Сохранить"
-                buttonType: "primary"
-                onClicked: appController.save_settings(
-                    root.maxTasks,
-                    root.maxChecks,
-                    root.checkPause,
-                    root.mailMin,
-                    root.mailMax,
-                    root.mailRotate,
-                    root.telegramPath,
-                    root.convertDir
-                )
-            }
-            AppButton {
-                text: "Сбросить"
-                buttonType: "secondary"
-                onClicked: appController.reset_settings()
-            }
+            visible: root.errorText !== ""
+            text: root.errorText
+            color: Theme.error
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeNormal
         }
 
         ScrollView {
+            id: scroll
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
-                width: parent.width
-                spacing: Theme.spacingMedium
+                width: scroll.availableWidth
+                spacing: 16
 
-                Rectangle {
+                RowLayout {
                     Layout.fillWidth: true
-                    implicitHeight: concCol.implicitHeight + 24
-                    radius: Theme.radiusMedium
-                    color: Theme.surface
-                    border.color: Theme.border
-                    border.width: 1
+                    spacing: 16
 
-                    ColumnLayout {
-                        id: concCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 8
+                    Surface {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredHeight: aCol.implicitHeight + 36
+                        ColumnLayout {
+                            id: aCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 18
+                            spacing: 12
+                            SectionTitle { title: "Параллелизм"; hint: "Меньше подключений — меньше риск ограничений от Telegram" }
 
-                        Text {
-                            text: "Параллельность"
-                            color: Theme.textPrimary
-                            font.bold: true
-                            font.pixelSize: Theme.fontSizeLarge
-                        }
-
-                        GridLayout {
-                            columns: 2
-                            columnSpacing: 16
-                            rowSpacing: 8
-                            Layout.fillWidth: true
-
-                            Text { text: "Макс. задач"; color: Theme.textSecondary }
-                            SpinBox {
-                                from: 1; to: 100; value: root.maxTasks
-                                editable: true
-                                onValueChanged: root.maxTasks = value
-                            }
-
-                            Text { text: "Макс. проверок одновременно"; color: Theme.textSecondary }
-                            SpinBox {
-                                from: 1; to: 50; value: root.maxChecks
-                                editable: true
-                                onValueChanged: root.maxChecks = value
-                            }
-
-                            Text { text: "Пауза между проверками (с)"; color: Theme.textSecondary }
-                            SpinBox {
-                                from: 0; to: 30; value: Math.round(root.checkPause * 10)
-                                editable: true
-                                // store as tenths
-                                textFromValue: function(v) { return (v / 10).toFixed(1) }
-                                valueFromText: function(t) { return Math.round(parseFloat(t) * 10) }
-                                onValueChanged: root.checkPause = value / 10.0
-                            }
+                            FieldLabel { text: "Задач одновременно (применится после перезапуска)" }
+                            AppField { id: fTasks; Layout.fillWidth: true }
+                            FieldLabel { text: "Одновременных подключений при проверке" }
+                            AppField { id: fChecks; Layout.fillWidth: true }
+                            FieldLabel { text: "Пауза между проверками, с" }
+                            AppField { id: fPause; Layout.fillWidth: true }
                         }
                     }
-                }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: mailCol.implicitHeight + 24
-                    radius: Theme.radiusMedium
-                    color: Theme.surface
-                    border.color: Theme.border
-                    border.width: 1
+                    Surface {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredHeight: bCol.implicitHeight + 36
+                        ColumnLayout {
+                            id: bCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 18
+                            spacing: 12
+                            SectionTitle { title: "Рассылка по умолчанию"; hint: "Значения, которые подставляются в мастер рассылки" }
 
-                    ColumnLayout {
-                        id: mailCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 8
-
-                        Text {
-                            text: "Рассылка (по умолчанию)"
-                            color: Theme.textPrimary
-                            font.bold: true
-                            font.pixelSize: Theme.fontSizeLarge
-                        }
-
-                        GridLayout {
-                            columns: 2
-                            columnSpacing: 16
-                            rowSpacing: 8
-                            Layout.fillWidth: true
-
-                            Text { text: "Задержка min (с)"; color: Theme.textSecondary }
-                            SpinBox {
-                                from: 0; to: 600; value: Math.round(root.mailMin)
-                                editable: true
-                                onValueChanged: root.mailMin = value
-                            }
-                            Text { text: "Задержка max (с)"; color: Theme.textSecondary }
-                            SpinBox {
-                                from: 0; to: 600; value: Math.round(root.mailMax)
-                                editable: true
-                                onValueChanged: root.mailMax = value
-                            }
-                        }
-
-                        CheckBox {
-                            id: rotBox
-                            checked: root.mailRotate
-                            onCheckedChanged: root.mailRotate = checked
-                            contentItem: Text {
-                                text: "Ротация аккаунтов по умолчанию"
-                                color: Theme.textPrimary
-                                font.pixelSize: 13
-                                leftPadding: rotBox.indicator.width + 8
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: pathCol.implicitHeight + 24
-                    radius: Theme.radiusMedium
-                    color: Theme.surface
-                    border.color: Theme.border
-                    border.width: 1
-
-                    ColumnLayout {
-                        id: pathCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 8
-
-                        Text {
-                            text: "Пути"
-                            color: Theme.textPrimary
-                            font.bold: true
-                            font.pixelSize: Theme.fontSizeLarge
-                        }
-
-                        Text { text: "Telegram.exe (Portable)"; color: Theme.textSecondary; font.pixelSize: 12 }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            TextField {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: root.telegramPath
-                                color: Theme.textPrimary
-                                placeholderText: "data/Telegram/Telegram.exe или полный путь"
-                                placeholderTextColor: Theme.textMuted
-                                background: Rectangle { color: Theme.background; radius: 6; border.color: Theme.border }
-                                onTextChanged: root.telegramPath = text
+                                spacing: 10
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    FieldLabel { text: "Пауза от, с" }
+                                    AppField { id: fMin; Layout.fillWidth: true }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    FieldLabel { text: "Пауза до, с" }
+                                    AppField { id: fMax; Layout.fillWidth: true }
+                                }
                             }
-                            AppButton {
-                                text: "Обзор..."
-                                buttonType: "secondary"
-                                onClicked: appController.pick_telegram_exe()
+                            AppSwitch {
+                                id: rotate
+                                text: "Распределять получателей между аккаунтами"
                             }
-                        }
-
-                        Text { text: "Папка экспорта конвертации"; color: Theme.textSecondary; font.pixelSize: 12 }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            TextField {
-                                Layout.fillWidth: true
-                                text: root.convertDir
-                                color: Theme.textPrimary
-                                placeholderText: "data/export"
-                                placeholderTextColor: Theme.textMuted
-                                background: Rectangle { color: Theme.background; radius: 6; border.color: Theme.border }
-                                onTextChanged: root.convertDir = text
-                            }
-                            AppButton {
-                                text: "Обзор..."
-                                buttonType: "secondary"
-                                onClicked: appController.pick_convert_output_dir()
-                            }
-                        }
-
-                        Text {
-                            text: "Данные хранятся рядом с приложением (data/). Не используется AppData."
-                            color: Theme.textMuted
-                            font.pixelSize: Theme.fontSizeSmall
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
                         }
                     }
                 }
 
-                Text {
-                    text: root.statusMessage
-                    color: Theme.accent
-                    font.pixelSize: 13
-                    visible: root.statusMessage !== ""
+                Surface {
                     Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
+                    Layout.preferredHeight: cCol.implicitHeight + 36
+                    ColumnLayout {
+                        id: cCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 18
+                        spacing: 12
+                        SectionTitle { title: "Пути"; hint: "Программа ничего не пишет в реестр и AppData: все данные лежат в папке data рядом с .exe" }
+
+                        FieldLabel { text: "Telegram Portable (Telegram.exe) — для входа в аккаунт" }
+                        PathRow {
+                            value: root.tgPath
+                            placeholder: "Не выбрано"
+                            onPick: appController.pick_telegram_exe()
+                        }
+
+                        FieldLabel { text: "Папка вывода конвертации" }
+                        PathRow {
+                            value: root.convertDir
+                            placeholder: "data/export (по умолчанию)"
+                            onPick: appController.pick_convert_output_dir()
+                        }
+                    }
+                }
+
+                Surface {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: dCol.implicitHeight + 36
+                    opacity: 0.6
+                    ColumnLayout {
+                        id: dCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 18
+                        spacing: 6
+                        SectionTitle { title: "Прокси и шифрование сессий"; hint: "Не входят в версию 1.0. Хранилище подготовлено, чтобы добавить их без переделки." }
+                    }
                 }
             }
         }
     }
 
-    Component.onCompleted: appController.load_settings_to_ui()
-
     Connections {
         target: appController
-        function onSettingsLoaded(maxTasks, maxChecks, checkPause, mailMin, mailMax, mailRotate, telegramPath, convertDir) {
-            root.maxTasks = maxTasks
-            root.maxChecks = maxChecks
-            root.checkPause = checkPause
-            root.mailMin = mailMin
-            root.mailMax = mailMax
-            root.mailRotate = mailRotate
-            root.telegramPath = telegramPath
+
+        function onSettingsLoaded(maxTasks, maxChecks, pause, mailMin, mailMax, rotateMail, tgPath, convertDir) {
+            fTasks.text = String(maxTasks)
+            fChecks.text = String(maxChecks)
+            fPause.text = Number(pause).toFixed(1)
+            fMin.text = Number(mailMin).toFixed(1)
+            fMax.text = Number(mailMax).toFixed(1)
+            rotate.checked = rotateMail
+            root.tgPath = tgPath
             root.convertDir = convertDir
         }
-        function onSettingsStatus(message) {
-            root.statusMessage = message
-        }
     }
+
+    Component.onCompleted: appController.load_settings_to_ui()
 }

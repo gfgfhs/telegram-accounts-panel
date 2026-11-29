@@ -1,0 +1,26 @@
+import ThemeModule 1.0
+import QtQuick
+import QtQuick.Controls
+
+TextField {
+    id: root
+
+    color: Theme.textPrimary
+    placeholderTextColor: Theme.textMuted
+    selectionColor: Theme.accent
+    selectedTextColor: Theme.onAccent
+    font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeNormal
+    leftPadding: 12
+    rightPadding: 12
+    selectByMouse: true
+
+    background: Rectangle {
+        implicitHeight: 38
+        radius: Theme.radiusMedium
+        color: Theme.background
+        border.width: 1
+        border.color: root.activeFocus ? Theme.accent : Theme.border
+        Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+    }
+}
