@@ -2,37 +2,94 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // Color palette — dark theme (Catppuccin Mocha inspired)
-    readonly property color background: "#1e1e2e"
-    readonly property color surface: "#313244"
-    readonly property color surfaceHover: "#45475a"
-    readonly property color surfaceActive: "#585b70"
-    readonly property color border: "#45475a"
-    readonly property color textPrimary: "#cdd6f4"
-    readonly property color textSecondary: "#a6adc8"
-    readonly property color textMuted: "#6c7086"
-    readonly property color accent: "#89b4fa"
-    readonly property color accentHover: "#b4befe"
-    readonly property color success: "#a6e3a1"
-    readonly property color warning: "#f9e2af"
-    readonly property color error: "#f38ba8"
-    readonly property color info: "#89dceb"
+    // ---- Палитра (тёмная тема, акцент - голубой в стиле Telegram) ----
+    readonly property color background: "#0e1015"
+    readonly property color sidebar: "#12151c"
+    readonly property color surface: "#161a22"
+    readonly property color surfaceHover: "#1d222d"
+    readonly property color surfaceActive: "#24304a"
+    readonly property color border: "#262c3a"
+    readonly property color textPrimary: "#e8ebf2"
+    readonly property color textSecondary: "#a4adbf"
+    readonly property color textMuted: "#6c7589"
+    readonly property color accent: "#3aa0f5"
+    readonly property color accentHover: "#63b6f8"
+    readonly property color onAccent: "#07131f"
+    readonly property color success: "#4cd48a"
+    readonly property color warning: "#f2b84b"
+    readonly property color error: "#f06a6a"
+    readonly property color info: "#5ac8e8"
 
-    // Typography
+    // ---- Типографика ----
     readonly property string fontFamily: "Segoe UI"
+    readonly property string iconFont: "Segoe MDL2 Assets"
     readonly property int fontSizeSmall: 12
     readonly property int fontSizeNormal: 14
     readonly property int fontSizeLarge: 16
     readonly property int fontSizeTitle: 20
-    readonly property int fontSizeHeader: 24
+    readonly property int fontSizeHeader: 26
 
-    // Geometry
+    // ---- Геометрия ----
     readonly property int radiusSmall: 6
     readonly property int radiusMedium: 10
     readonly property int radiusLarge: 14
     readonly property int spacingSmall: 8
     readonly property int spacingMedium: 12
     readonly property int spacingLarge: 20
-    readonly property int sideMenuWidth: 220
+    readonly property int sideMenuWidth: 240
     readonly property int headerHeight: 48
+
+    // ---- Анимации ----
+    readonly property int animFast: 120
+    readonly property int animNormal: 220
+
+    // ---- Статусы аккаунтов ----
+    function statusLabel(s) {
+        switch (s) {
+        case "active": return "Активен"
+        case "spamblock": return "Спамблок"
+        case "dead": return "Слетел"
+        case "frozen": return "Заморожен"
+        case "banned": return "Забанен"
+        case "need_2fa": return "Нужен 2FA"
+        case "error": return "Ошибка проверки"
+        default: return "Не проверялся"
+        }
+    }
+
+    function statusBadgeType(s) {
+        switch (s) {
+        case "active": return "active"
+        case "spamblock": return "spam"
+        case "dead":
+        case "frozen":
+        case "banned": return "dead"
+        case "need_2fa": return "info"
+        case "error": return "warning"
+        default: return "default"
+        }
+    }
+
+    // ---- Статусы задач ----
+    function taskLabel(s) {
+        switch (s) {
+        case "pending": return "В очереди"
+        case "running": return "Выполняется"
+        case "paused": return "Пауза"
+        case "completed": return "Готово"
+        case "failed": return "Ошибка"
+        case "cancelled": return "Отменено"
+        default: return s
+        }
+    }
+
+    function taskBadgeType(s) {
+        switch (s) {
+        case "running": return "info"
+        case "completed": return "success"
+        case "failed": return "error"
+        case "paused": return "warning"
+        default: return "default"
+        }
+    }
 }

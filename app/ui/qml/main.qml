@@ -2,107 +2,162 @@ import ThemeModule 1.0
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Window
 
 ApplicationWindow {
     id: root
     visible: true
-    width: 1280
-    height: 800
-    minimumWidth: 1024
-    minimumHeight: 600
+    width: 1360
+    height: 840
+    minimumWidth: 1100
+    minimumHeight: 650
     title: "Панель управления Telegram-аккаунтами"
     color: Theme.background
-    flags: Qt.Window
+
     property int currentPage: 0
+    property int runningTasks: 0
+
+    // Тёмная палитра для стандартных контролов (ScrollBar, TextArea, меню, подсказки)
+    palette {
+        window: Theme.background
+        windowText: Theme.textPrimary
+        base: Theme.surface
+        alternateBase: Theme.surfaceHover
+        text: Theme.textPrimary
+        button: Theme.surfaceHover
+        buttonText: Theme.textPrimary
+        highlight: Theme.accent
+        highlightedText: Theme.onAccent
+    }
+
+    readonly property var navItems: [
+        { title: "Аккаунты",    glyph: "\uE716" },
+        { title: "Управление",  glyph: "\uE70F" },
+        { title: "Импорт",      glyph: "\uE896" },
+        { title: "Конвертация", glyph: "\uE895" },
+        { title: "Проверки",    glyph: "\uE73E" },
+        { title: "Рассылка",    glyph: "\uE715" },
+        { title: "Задачи",      glyph: "\uE8FD" },
+        { title: "Журнал",      glyph: "\uE8A5" },
+        { title: "Настройки",   glyph: "\uE713" }
+    ]
+
+    onCurrentPageChanged: pageFade.restart()
 
     RowLayout {
         anchors.fill: parent
         spacing: 0
 
+        // ---------------- Боковая панель ----------------
         Rectangle {
-            id: sideMenu
             Layout.preferredWidth: Theme.sideMenuWidth
             Layout.fillHeight: true
-            color: Theme.surface
+            color: Theme.sidebar
+
+            Rectangle {
+                anchors.right: parent.right
+                width: 1
+                height: parent.height
+                color: Theme.border
+            }
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: Theme.spacingMedium
-                spacing: Theme.spacingSmall
+                spacing: 4
 
-                Text {
-                    text: "TG Panel"
-                    color: Theme.accent
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeHeader
-                    font.bold: true
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: Theme.spacingMedium
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
                     Layout.bottomMargin: Theme.spacingLarge
+                    Layout.leftMargin: 6
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.preferredWidth: 38
+                        Layout.preferredHeight: 38
+                        radius: 12
+                        color: Theme.accent
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uE724"
+                            font.family: Theme.iconFont
+                            font.pixelSize: 18
+                            color: Theme.onAccent
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 0
+                        Text {
+                            text: "TG Panel"
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeLarge
+                            font.bold: true
+                        }
+                        Text {
+                            text: "Управление аккаунтами"
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                        }
+                    }
                 }
 
                 Repeater {
-                    model: [
-                        { title: "Аккаунты", icon: "👤" },
-                        { title: "Управление", icon: "🛠️" },
-                        { title: "Импорт", icon: "📥" },
-                        { title: "Конвертация", icon: "🔄" },
-                        { title: "Проверки", icon: "🔍" },
-                        { title: "Рассылка", icon: "✉️" },
-                        { title: "Задачи", icon: "📋" },
-                        { title: "Журнал", icon: "📜" },
-                        { title: "Настройки", icon: "⚙️" }
-                    ]
-
-                    delegate: Rectangle {
-                        Layout.fillWidth: true
-                        height: 44
-                        radius: Theme.radiusMedium
-                        color: root.currentPage === index
-                               ? Theme.surfaceActive
-                               : (menuMouse.containsMouse ? Theme.surfaceHover : "transparent")
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: Theme.spacingMedium
-                            anchors.rightMargin: Theme.spacingMedium
-                            spacing: Theme.spacingMedium
-
-                            Text { text: modelData.icon; font.pixelSize: 18 }
-                            Text {
-                                text: modelData.title
-                                color: root.currentPage === index ? Theme.accent : Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeNormal
-                                font.bold: root.currentPage === index
-                                Layout.fillWidth: true
-                            }
-                        }
-
-                        MouseArea {
-                            id: menuMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.currentPage = index
-                        }
+                    model: root.navItems
+                    delegate: NavItem {
+                        required property int index
+                        required property var modelData
+                        title: modelData.title
+                        glyph: modelData.glyph
+                        active: root.currentPage === index
+                        badgeCount: index === 6 ? root.runningTasks : 0
+                        onClicked: root.currentPage = index
                     }
                 }
 
                 Item { Layout.fillHeight: true }
 
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 64
+                    radius: Theme.radiusMedium
+                    color: Theme.surface
+                    border.color: Theme.border
+                    border.width: 1
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "Аккаунтов: " + accountsModel.total
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeNormal
+                            font.bold: true
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "Выбрано: " + accountsModel.selectedCount
+                            color: accountsModel.selectedCount > 0 ? Theme.accent : Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                    }
+                }
+
                 Text {
+                    Layout.alignment: Qt.AlignHCenter
                     text: "v1.0.0"
                     color: Theme.textMuted
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeSmall
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.bottomMargin: Theme.spacingSmall
                 }
             }
         }
 
+        // ---------------- Контент ----------------
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -111,213 +166,56 @@ ApplicationWindow {
             StackLayout {
                 id: stack
                 anchors.fill: parent
-                anchors.margins: Theme.spacingLarge
+                anchors.margins: 28
+                anchors.topMargin: 24
                 currentIndex: root.currentPage
 
-                Item {
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: Theme.spacingMedium
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "Аккаунты"
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeHeader
-                                font.bold: true
-                            }
-                            Item { Layout.fillWidth: true }
-                            AppButton { text: "Обновить"; buttonType: "secondary"; onClicked: appController.reload_accounts() }
-                            AppButton { text: "500 тестовых"; buttonType: "secondary"; onClicked: appController.load_test_accounts() }
-                            AppButton { text: "Выбрать все"; buttonType: "secondary"; onClicked: accountsModel.select_all() }
-                            AppButton { text: "Снять выбор"; buttonType: "secondary"; onClicked: accountsModel.clear_selection() }
-                        }
-                        ListView {
-                            id: accountsList
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            model: accountsModel
-                            spacing: 2
-                            reuseItems: true
-                            delegate: Rectangle {
-                                width: accountsList.width
-                                height: 40
-                                color: selected ? Theme.surfaceActive : (index % 2 === 0 ? Theme.surface : "transparent")
-                                radius: 4
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    spacing: 8
-                                    CheckBox {
-                                        Layout.preferredWidth: 28
-                                        checked: selected
-                                        onClicked: accountsModel.set_selected(accountId, checked)
-                                    }
-                                    Text { text: accountId; Layout.preferredWidth: 60; color: Theme.textSecondary; font.pixelSize: 13; elide: Text.ElideRight }
-                                    Text { text: phone; Layout.preferredWidth: 130; color: Theme.textPrimary; font.pixelSize: 13; elide: Text.ElideRight }
-                                    Text { text: username || "—"; Layout.preferredWidth: 120; color: Theme.textSecondary; font.pixelSize: 13; elide: Text.ElideRight }
-                                    Text { text: name; Layout.fillWidth: true; color: Theme.textPrimary; font.pixelSize: 13; elide: Text.ElideRight }
-                                    Text { text: format; Layout.preferredWidth: 90; color: Theme.textSecondary; font.pixelSize: 12 }
-                                    Badge {
-                                        text: status
-                                        badgeType: status === "active" ? "active" : status === "spamblock" ? "spam" : (status === "dead" || status === "frozen") ? "dead" : status === "need_2fa" ? "warning" : "default"
-                                        Layout.preferredWidth: 110
-                                    }
-                                    Text { text: group || "—"; Layout.preferredWidth: 100; color: Theme.textSecondary; font.pixelSize: 12; elide: Text.ElideRight }
-                                }
-                            }
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                        }
-                        Text {
-                            text: "Записей: " + accountsModel.count()
-                            color: Theme.textMuted
-                            font.pixelSize: Theme.fontSizeSmall
-                        }
-                    }
-                }
-
+                AccountsPage { onNavigate: function(page) { root.currentPage = page } }
                 ManagePage { }
                 ImportPage { }
                 ConvertPage { }
                 ChecksPage { }
                 MailingPage { }
-
-                Item {
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: Theme.spacingMedium
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "Задачи"
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeHeader
-                                font.bold: true
-                            }
-                            Item { Layout.fillWidth: true }
-                            AppButton { text: "Демо-задача"; buttonType: "primary"; onClicked: appController.start_demo_task() }
-                            AppButton { text: "Тест async"; buttonType: "secondary"; onClicked: asyncBridge.start_test_task() }
-                        }
-                        ListView {
-                            id: tasksList
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            spacing: 6
-                            model: ListModel { id: tasksModel }
-                            delegate: Rectangle {
-                                width: tasksList.width
-                                height: 72
-                                color: Theme.surface
-                                radius: Theme.radiusMedium
-                                border.color: Theme.border
-                                border.width: 1
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 4
-                                    RowLayout {
-                                        Text { text: model.name; color: Theme.textPrimary; font.bold: true; font.pixelSize: 14; Layout.fillWidth: true }
-                                        Badge {
-                                            text: model.status
-                                            badgeType: model.status === "completed" ? "success" : model.status === "failed" ? "error" : model.status === "running" ? "info" : "default"
-                                        }
-                                        AppButton {
-                                            text: "Отмена"
-                                            buttonType: "danger"
-                                            visible: model.status === "running" || model.status === "pending"
-                                            onClicked: appController.cancel_task(model.taskId)
-                                        }
-                                    }
-                                    ProgressBar { Layout.fillWidth: true; from: 0; to: 100; value: model.progress }
-                                    Text { text: model.message || ""; color: Theme.textSecondary; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
-                                }
-                            }
-                        }
-                        Connections {
-                            target: taskManager
-                            function onTaskAdded(taskId) {
-                                var t = taskManager.get_task(taskId)
-                                if (t) tasksModel.append({ taskId: t.id, name: t.name, status: t.status, progress: t.progress, message: t.message })
-                            }
-                            function onTaskUpdated(taskId) {
-                                var t = taskManager.get_task(taskId)
-                                if (!t) return
-                                for (var i = 0; i < tasksModel.count; i++) {
-                                    if (tasksModel.get(i).taskId === taskId) {
-                                        tasksModel.setProperty(i, "status", t.status)
-                                        tasksModel.setProperty(i, "progress", t.progress)
-                                        tasksModel.setProperty(i, "message", t.message)
-                                        break
-                                    }
-                                }
-                            }
-                        }
-                        Text { id: asyncStatus; text: ""; color: Theme.accent; font.pixelSize: 13 }
-                        Connections {
-                            target: asyncBridge
-                            function onTestTaskProgress(value) { asyncStatus.text = "Async: " + value + " %" }
-                            function onTestTaskFinished(message) { asyncStatus.text = message }
-                        }
-                    }
-                }
-
-                Item {
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: Theme.spacingMedium
-                        Text {
-                            text: "Журнал"
-                            color: Theme.textPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeHeader
-                            font.bold: true
-                        }
-                        ListView {
-                            id: logList
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            model: ListModel { id: logModel }
-                            spacing: 2
-                            delegate: Rectangle {
-                                width: logList.width
-                                height: 28
-                                color: index % 2 === 0 ? Theme.surface : "transparent"
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
-                                    spacing: 12
-                                    Text {
-                                        text: model.level
-                                        Layout.preferredWidth: 70
-                                        color: model.level === "ERROR" ? Theme.error : model.level === "WARNING" ? Theme.warning : model.level === "INFO" ? Theme.info : Theme.textMuted
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                    }
-                                    Text { text: model.ts; Layout.preferredWidth: 150; color: Theme.textMuted; font.pixelSize: 12 }
-                                    Text { text: model.message; Layout.fillWidth: true; color: Theme.textPrimary; font.pixelSize: 12; elide: Text.ElideRight }
-                                }
-                            }
-                            ScrollBar.vertical: ScrollBar { }
-                        }
-                        Connections {
-                            target: logEmitter
-                            function onNewRecord(level, ts, message) {
-                                logModel.insert(0, { level: level, ts: ts, message: message })
-                                if (logModel.count > 500) logModel.remove(500)
-                            }
-                        }
-                    }
-                }
-
+                TasksPage { }
+                LogPage { }
                 SettingsPage { }
             }
+
+            NumberAnimation {
+                id: pageFade
+                target: stack
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: Theme.animNormal
+                easing.type: Easing.OutCubic
+            }
         }
+    }
+
+    Toast {
+        id: toast
+        z: 100
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 24
+    }
+
+    function notify(message) {
+        var low = (message || "").toLowerCase()
+        var bad = low.indexOf("error") >= 0 || low.indexOf("failed") >= 0 || low.indexOf("ошибка") >= 0
+        toast.show(message, bad ? "error" : "info")
+    }
+
+    Connections {
+        target: appController
+        function onManageStatus(message) { root.notify(message) }
+        function onSettingsStatus(message) { root.notify(message) }
+    }
+
+    Connections {
+        target: taskManager
+        function onTaskAdded(taskId) { root.runningTasks += 1 }
+        function onTaskFinished(taskId) { root.runningTasks = Math.max(0, root.runningTasks - 1) }
     }
 }

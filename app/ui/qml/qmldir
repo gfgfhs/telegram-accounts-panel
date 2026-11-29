@@ -1,4 +1,7 @@
 PagePlaceholder 1.0 PagePlaceholder.qml
+AccountsPage 1.0 AccountsPage.qml
+TasksPage 1.0 TasksPage.qml
+LogPage 1.0 LogPage.qml
 ImportPage 1.0 ImportPage.qml
 ConvertPage 1.0 ConvertPage.qml
 ChecksPage 1.0 ChecksPage.qml
@@ -8,3 +11,10 @@ SettingsPage 1.0 SettingsPage.qml
 Card 1.0 components/Card.qml
 AppButton 1.0 components/AppButton.qml
 Badge 1.0 components/Badge.qml
+AppProgress 1.0 components/AppProgress.qml
+EmptyState 1.0 components/EmptyState.qml
+FilterChip 1.0 components/FilterChip.qml
+NavItem 1.0 components/NavItem.qml
+PageHeader 1.0 components/PageHeader.qml
+SearchField 1.0 components/SearchField.qml
+Toast 1.0 components/Toast.qml

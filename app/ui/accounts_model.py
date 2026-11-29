@@ -1,71 +1,131 @@
 """
-QAbstractListModel exposing accounts to QML ListView.
-Supports virtualization for 500+ rows.
+QAbstractListModel exposing accounts to QML.
+
+Хранит полный список аккаунтов, фильтрует (поиск / статус / группа) и сортирует
+в Python, выбор хранится по id аккаунта и переживает перезагрузку списка.
 """
 
 from __future__ import annotations
 
-from typing import Any, Optional
+import random
+from datetime import datetime
+from typing import Any, Callable, Optional
 
 from PySide6.QtCore import (
+    Property,
     QAbstractListModel,
     QModelIndex,
-    Qt,
-    Slot,
-    Signal,
     QObject,
+    Qt,
+    Signal,
+    Slot,
 )
+
+_STATUS_ALIASES = {"banned": "frozen", "unknown": "unchecked", "": "unchecked"}
+
+# ключ сортировки из QML -> поле в БД
+SORT_FIELDS = {
+    "phone": "phone",
+    "username": "username",
+    "name": "name",
+    "format": "format",
+    "status": "status",
+    "group": "grp",
+    "checked": "checked_at",
+}
+
+
+def _norm_status(raw: Any) -> str:
+    s = (raw or "").strip().lower() if isinstance(raw, str) else ""
+    return _STATUS_ALIASES.get(s, s)
+
+
+def _fmt_dt(iso: Any) -> str:
+    if not iso:
+        return ""
+    try:
+        dt = datetime.fromisoformat(str(iso))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone()
+        return dt.strftime("%d.%m.%Y %H:%M")
+    except Exception:  # noqa: BLE001
+        return str(iso)
+
+
+_BASE = int(Qt.ItemDataRole.UserRole)
 
 
 class AccountsModel(QAbstractListModel):
     """List model for the accounts table."""
 
-    # Roles exposed to QML
-    IdRole = Qt.ItemDataRole.UserRole + 1
-    UserIdRole = Qt.ItemDataRole.UserRole + 2
-    PhoneRole = Qt.ItemDataRole.UserRole + 3
-    UsernameRole = Qt.ItemDataRole.UserRole + 4
-    NameRole = Qt.ItemDataRole.UserRole + 5
-    FormatRole = Qt.ItemDataRole.UserRole + 6
-    StatusRole = Qt.ItemDataRole.UserRole + 7
-    StatusReasonRole = Qt.ItemDataRole.UserRole + 8
-    CheckedAtRole = Qt.ItemDataRole.UserRole + 9
-    GroupRole = Qt.ItemDataRole.UserRole + 10
-    TagsRole = Qt.ItemDataRole.UserRole + 11
-    NoteRole = Qt.ItemDataRole.UserRole + 12
-    SelectedRole = Qt.ItemDataRole.UserRole + 13
+    IdRole = _BASE + 1
+    UserIdRole = _BASE + 2
+    PhoneRole = _BASE + 3
+    UsernameRole = _BASE + 4
+    NameRole = _BASE + 5
+    FormatRole = _BASE + 6
+    StatusRole = _BASE + 7
+    StatusReasonRole = _BASE + 8
+    CheckedAtRole = _BASE + 9
+    GroupRole = _BASE + 10
+    TagsRole = _BASE + 11
+    NoteRole = _BASE + 12
+    SelectedRole = _BASE + 13
+    CheckedAtTextRole = _BASE + 14
+
+    countsChanged = Signal()
+    selectionChanged = Signal()
+    sortChanged = Signal()
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
-        self._items: list[dict[str, Any]] = []
-        self._selected: set[int] = set()  # set of account ids
+        self._all: list[dict[str, Any]] = []
+        self._items: list[dict[str, Any]] = []     # видимые строки
+        self._rows: dict[Any, int] = {}            # id -> строка в _items
+        self._selected: set[int] = set()
+        self._counts: dict[str, int] = {"all": 0}
+        self._groups: list[str] = []
+
+        self._f_text = ""
+        self._f_status = ""
+        self._f_group = ""
+        self._sort_key = ""
+        self._sort_asc = True
+
+        self._getters: dict[int, Callable[[dict[str, Any]], Any]] = {
+            self.IdRole: lambda it: it.get("id"),
+            self.UserIdRole: lambda it: it.get("user_id"),
+            self.PhoneRole: lambda it: it.get("phone") or "",
+            self.UsernameRole: lambda it: it.get("username") or "",
+            self.NameRole: lambda it: it.get("name") or "",
+            self.FormatRole: lambda it: it.get("format") or "",
+            self.StatusRole: lambda it: _norm_status(it.get("status")) or "unchecked",
+            self.StatusReasonRole: lambda it: it.get("status_reason") or "",
+            self.CheckedAtRole: lambda it: it.get("checked_at") or "",
+            self.GroupRole: lambda it: it.get("grp") or "",
+            self.TagsRole: lambda it: it.get("tags") or "",
+            self.NoteRole: lambda it: it.get("note") or "",
+            self.SelectedRole: lambda it: it.get("id") in self._selected,
+            self.CheckedAtTextRole: lambda it: _fmt_dt(it.get("checked_at")),
+            int(Qt.ItemDataRole.DisplayRole): lambda it: (
+                it.get("name") or it.get("phone") or str(it.get("id"))
+            ),
+        }
+
+    # ------------------------------------------------------------------
+    # QAbstractListModel
+    # ------------------------------------------------------------------
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         if parent.isValid():
             return 0
         return len(self._items)
 
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+    def data(self, index: QModelIndex, role: int = int(Qt.ItemDataRole.DisplayRole)) -> Any:
         if not index.isValid() or not (0 <= index.row() < len(self._items)):
             return None
-        item = self._items[index.row()]
-        mapping = {
-            self.IdRole: item.get("id"),
-            self.UserIdRole: item.get("user_id"),
-            self.PhoneRole: item.get("phone") or "",
-            self.UsernameRole: item.get("username") or "",
-            self.NameRole: item.get("name") or "",
-            self.FormatRole: item.get("format") or "",
-            self.StatusRole: item.get("status") or "unchecked",
-            self.StatusReasonRole: item.get("status_reason") or "",
-            self.CheckedAtRole: item.get("checked_at") or "",
-            self.GroupRole: item.get("grp") or "",
-            self.TagsRole: item.get("tags") or "",
-            self.NoteRole: item.get("note") or "",
-            self.SelectedRole: item.get("id") in self._selected,
-            Qt.ItemDataRole.DisplayRole: item.get("name") or item.get("phone") or str(item.get("id")),
-        }
-        return mapping.get(role)
+        getter = self._getters.get(int(role))
+        return getter(self._items[index.row()]) if getter else None
 
     def roleNames(self) -> dict[int, bytes]:  # noqa: N802
         return {
@@ -82,31 +142,141 @@ class AccountsModel(QAbstractListModel):
             self.TagsRole: b"tags",
             self.NoteRole: b"note",
             self.SelectedRole: b"selected",
+            self.CheckedAtTextRole: b"checkedAtText",
         }
+
+    # ------------------------------------------------------------------
+    # Свойства для QML
+    # ------------------------------------------------------------------
+
+    @Property(int, notify=countsChanged)
+    def shown(self) -> int:
+        return len(self._items)
+
+    @Property(int, notify=countsChanged)
+    def total(self) -> int:
+        return len(self._all)
+
+    @Property("QVariantMap", notify=countsChanged)
+    def statusCounts(self) -> dict:  # noqa: N802
+        return dict(self._counts)
+
+    @Property("QVariantList", notify=countsChanged)
+    def groups(self) -> list:
+        return list(self._groups)
+
+    @Property(int, notify=selectionChanged)
+    def selectedCount(self) -> int:  # noqa: N802
+        return len(self._selected)
+
+    @Property(str, notify=sortChanged)
+    def sortKey(self) -> str:  # noqa: N802
+        return self._sort_key
+
+    @Property(bool, notify=sortChanged)
+    def sortAsc(self) -> bool:  # noqa: N802
+        return self._sort_asc
 
     @Slot(result=int)
     def count(self) -> int:
+        """Число видимых (после фильтра) строк."""
         return len(self._items)
 
+    @Slot(result=int)
+    def totalCount(self) -> int:  # noqa: N802
+        return len(self._all)
+
     # ------------------------------------------------------------------
-    # Public API used from Python / QML
+    # Данные
     # ------------------------------------------------------------------
 
     def set_accounts(self, accounts: list[dict[str, Any]]) -> None:
-        """Replace the entire model content (e.g. after DB reload)."""
-        self.beginResetModel()
-        self._items = list(accounts)
-        self._selected.clear()
-        self.endResetModel()
+        """Replace the entire content (e.g. after DB reload). Selection is preserved."""
+        self._all = list(accounts)
+        ids = {it.get("id") for it in self._all}
+        had = len(self._selected)
+        self._selected &= ids
+        self._recount()
+        self._apply()
+        if len(self._selected) != had:
+            self.selectionChanged.emit()
 
     def append_accounts(self, accounts: list[dict[str, Any]]) -> None:
         if not accounts:
             return
-        first = len(self._items)
-        last = first + len(accounts) - 1
-        self.beginInsertRows(QModelIndex(), first, last)
-        self._items.extend(accounts)
-        self.endInsertRows()
+        self._all.extend(accounts)
+        self._recount()
+        self._apply()
+
+    def _recount(self) -> None:
+        counts: dict[str, int] = {"all": len(self._all)}
+        groups: set[str] = set()
+        for it in self._all:
+            s = _norm_status(it.get("status")) or "unchecked"
+            counts[s] = counts.get(s, 0) + 1
+            g = it.get("grp")
+            if g:
+                groups.add(g)
+        self._counts = counts
+        self._groups = sorted(groups)
+
+    def _apply(self) -> None:
+        text, status, group = self._f_text, self._f_status, self._f_group
+
+        def ok(it: dict[str, Any]) -> bool:
+            if status and (_norm_status(it.get("status")) or "unchecked") != status:
+                return False
+            if group and (it.get("grp") or "") != group:
+                return False
+            if text:
+                hay = " ".join(
+                    str(it.get(k) or "")
+                    for k in ("phone", "username", "name", "note", "tags", "grp")
+                ).lower()
+                if text not in hay:
+                    return False
+            return True
+
+        items = [it for it in self._all if ok(it)]
+        field = SORT_FIELDS.get(self._sort_key)
+        if field:
+            items.sort(
+                key=lambda it: (not it.get(field), str(it.get(field) or "").lower()),
+                reverse=not self._sort_asc,
+            )
+
+        self.beginResetModel()
+        self._items = items
+        self._rows = {it.get("id"): i for i, it in enumerate(items)}
+        self.endResetModel()
+        self.countsChanged.emit()
+
+    # ------------------------------------------------------------------
+    # Фильтр и сортировка (вызываются из QML)
+    # ------------------------------------------------------------------
+
+    @Slot(str, str, str)
+    def set_filter(self, text: str, status: str, group: str) -> None:
+        self._f_text = (text or "").strip().lower()
+        self._f_status = status or ""
+        self._f_group = group or ""
+        self._apply()
+
+    @Slot(str)
+    def sort_by(self, key: str) -> None:
+        if key not in SORT_FIELDS:
+            return
+        if key == self._sort_key:
+            self._sort_asc = not self._sort_asc
+        else:
+            self._sort_key = key
+            self._sort_asc = True
+        self._apply()
+        self.sortChanged.emit()
+
+    # ------------------------------------------------------------------
+    # Выбор
+    # ------------------------------------------------------------------
 
     @Slot(int, bool)
     def set_selected(self, account_id: int, selected: bool) -> None:
@@ -114,50 +284,53 @@ class AccountsModel(QAbstractListModel):
             self._selected.add(account_id)
         else:
             self._selected.discard(account_id)
-        # Notify the specific row
-        for row, item in enumerate(self._items):
-            if item.get("id") == account_id:
-                idx = self.index(row)
-                self.dataChanged.emit(idx, idx, [self.SelectedRole])
-                break
+        row = self._rows.get(account_id)
+        if row is not None:
+            idx = self.index(row, 0)
+            self.dataChanged.emit(idx, idx, [self.SelectedRole])
+        self.selectionChanged.emit()
 
     @Slot()
     def select_all(self) -> None:
-        self._selected = {item["id"] for item in self._items if "id" in item}
-        if self._items:
-            self.dataChanged.emit(
-                self.index(0),
-                self.index(len(self._items) - 1),
-                [self.SelectedRole],
-            )
+        """Выбрать все ВИДИМЫЕ строки (т.е. все по текущему фильтру)."""
+        self._selected |= {it.get("id") for it in self._items if it.get("id") is not None}
+        self._emit_all_selected_changed()
 
     @Slot()
     def clear_selection(self) -> None:
         self._selected.clear()
+        self._emit_all_selected_changed()
+
+    def _emit_all_selected_changed(self) -> None:
         if self._items:
             self.dataChanged.emit(
-                self.index(0),
-                self.index(len(self._items) - 1),
+                self.index(0, 0),
+                self.index(len(self._items) - 1, 0),
                 [self.SelectedRole],
             )
+        self.selectionChanged.emit()
 
     @Slot(result="QVariantList")
     def selected_ids(self) -> list[int]:
         return list(self._selected)
 
-    def generate_test_data(self, count: int = 500) -> None:
-        """Fill the model with synthetic data for UI performance testing."""
-        import random
+    # ------------------------------------------------------------------
+    # Тестовые данные
+    # ------------------------------------------------------------------
 
+    def generate_test_data(self, count: int = 500) -> None:
+        """Fill the model with synthetic data for UI performance testing.
+
+        Данные только в модели (не в БД): проверки/рассылка по ним работать не будут.
+        """
         statuses = ["active", "spamblock", "dead", "frozen", "unchecked", "need_2fa"]
         formats = ["tdata", "telethon", "pyrogram"]
         groups = ["Основная", "Резерв", "Тест", ""]
         accounts = []
         for i in range(count):
-            uid = 100000000 + i
             accounts.append({
                 "id": i + 1,
-                "user_id": uid,
+                "user_id": 100000000 + i,
                 "phone": f"+7900{i:07d}",
                 "username": f"user_{i}" if i % 3 != 0 else "",
                 "name": f"Test Account {i}",

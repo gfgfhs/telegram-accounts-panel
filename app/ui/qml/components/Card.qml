@@ -10,12 +10,11 @@ Rectangle {
 
     color: Theme.surface
     radius: Theme.radiusLarge
-    border.color: Theme.border
+    border.color: elevated ? Theme.border : "transparent"
     border.width: 1
 
-    // Soft shadow simulation via layered rectangles is limited in QML;
-    // for production a DropShadow effect can be added later.
-    layer.enabled: elevated
+    // Раньше здесь стояло layer.enabled: elevated - оно рендерило каждую карточку
+    // в отдельную текстуру без какого-либо визуального эффекта (только лишняя нагрузка).
 
     ColumnLayout {
         id: contentItem

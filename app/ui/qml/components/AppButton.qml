@@ -1,45 +1,59 @@
+import ThemeModule 1.0
 import QtQuick
 import QtQuick.Controls
 
 Button {
     id: root
-    property string buttonType: "primary"  // primary, secondary, danger, success
+    property string buttonType: "primary"  // primary, secondary, danger, success, ghost
 
-    // Theme is resolved from the application import path / singleton
-    font.family: "Segoe UI"
-    font.pixelSize: 14
-    padding: 10
+    readonly property bool filled: buttonType !== "secondary" && buttonType !== "ghost"
+    readonly property color baseColor: {
+        switch (buttonType) {
+        case "secondary": return Theme.surfaceHover
+        case "danger": return Theme.error
+        case "success": return Theme.success
+        case "ghost": return "transparent"
+        default: return Theme.accent
+        }
+    }
+
+    font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeNormal
     leftPadding: 16
     rightPadding: 16
+    topPadding: 9
+    bottomPadding: 9
+    hoverEnabled: true
+
+    scale: down ? 0.97 : 1.0
+    Behavior on scale { NumberAnimation { duration: 90 } }
+
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        implicitHeight: 36
-        radius: 10
+        implicitHeight: 38
+        radius: Theme.radiusMedium
+        border.width: root.filled ? 0 : 1
+        border.color: Theme.border
         color: {
-            if (!root.enabled) return "#585b70"
-            if (root.down) return Qt.darker(accentColor(), 1.2)
-            if (root.hovered) return Qt.lighter(accentColor(), 1.1)
-            return accentColor()
+            if (!root.enabled)
+                return root.filled ? Theme.surfaceActive : Theme.surfaceHover
+            if (root.filled)
+                return root.down ? Qt.darker(root.baseColor, 1.2)
+                                 : (root.hovered ? Qt.lighter(root.baseColor, 1.12) : root.baseColor)
+            if (root.buttonType === "ghost")
+                return root.hovered ? Theme.surfaceHover : "transparent"
+            return root.hovered ? Theme.surfaceActive : Theme.surfaceHover
         }
-
-        function accentColor() {
-            switch (root.buttonType) {
-            case "secondary": return "#45475a"
-            case "danger": return "#f38ba8"
-            case "success": return "#a6e3a1"
-            default: return "#89b4fa"
-            }
-        }
+        Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
 
     contentItem: Text {
         text: root.text
         font: root.font
-        color: root.buttonType === "secondary" ? "#cdd6f4" : "#1e1e2e"
+        color: !root.enabled ? Theme.textMuted : (root.filled ? Theme.onAccent : Theme.textPrimary)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        opacity: root.enabled ? 1.0 : 0.5
+        elide: Text.ElideRight
     }
-
-    hoverEnabled: true
 }

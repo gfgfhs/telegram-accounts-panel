@@ -1,16 +1,13 @@
 import ThemeModule 1.0
 import QtQuick
+import QtQuick.Layouts
 
 Rectangle {
     id: root
     property string text: ""
     property string badgeType: "default"  // default, success, warning, error, info, active, spam, dead
 
-    implicitWidth: label.implicitWidth + 16
-    implicitHeight: 22
-    radius: height / 2
-
-    color: {
+    readonly property color tone: {
         switch (badgeType) {
         case "success":
         case "active": return Theme.success
@@ -19,21 +16,34 @@ Rectangle {
         case "error":
         case "dead": return Theme.error
         case "info": return Theme.info
-        default: return Theme.surfaceActive
+        default: return Theme.textSecondary
         }
     }
 
-    Text {
-        id: label
+    implicitWidth: row.implicitWidth + 20
+    implicitHeight: 24
+    radius: height / 2
+    color: Qt.rgba(tone.r, tone.g, tone.b, 0.15)
+    border.color: Qt.rgba(tone.r, tone.g, tone.b, 0.35)
+    border.width: 1
+
+    RowLayout {
+        id: row
         anchors.centerIn: parent
-        text: root.text
-        color: {
-            if (["success", "active", "warning", "spam", "error", "dead", "info"].indexOf(root.badgeType) >= 0)
-                return "#1e1e2e"
-            return Theme.textPrimary
+        spacing: 6
+
+        Rectangle {
+            Layout.preferredWidth: 6
+            Layout.preferredHeight: 6
+            radius: 3
+            color: root.tone
         }
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeSmall
-        font.bold: true
+        Text {
+            text: root.text
+            color: root.tone
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeSmall
+            font.bold: true
+        }
     }
 }

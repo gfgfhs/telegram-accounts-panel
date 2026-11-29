@@ -41,7 +41,9 @@ def read_session(path: str | Path) -> SessionMeta:
         )
 
     try:
-        uri = f"file:{p}?mode=ro"
+        # as_uri() корректно кодирует пробелы, #, ? и диски Windows;
+        # прежний f"file:{p}?mode=ro" ломался на таких путях.
+        uri = p.resolve().as_uri() + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=3.0)
         conn.row_factory = sqlite3.Row
         try:
@@ -59,7 +61,6 @@ def read_session(path: str | Path) -> SessionMeta:
 
 
 def _read_telethon(conn: sqlite3.Connection, path: Path) -> SessionMeta:
-    # Classic Telethon schema
     row = conn.execute(
         "SELECT dc_id, server_address, port, auth_key FROM sessions LIMIT 1"
     ).fetchone()
@@ -72,36 +73,17 @@ def _read_telethon(conn: sqlite3.Connection, path: Path) -> SessionMeta:
         )
 
     auth_key = row["auth_key"]
-    meta = SessionMeta(
+    # Сессия Telethon НЕ хранит id владельца. Таблица entities - это кэш любых
+    # собеседников (боты, чаты, контакты), поэтому прежняя эвристика "первый
+    # положительный id" возвращала чужой id и приводила к ложным дублям.
+    # user_id определится при первой проверке аккаунта (get_me).
+    return SessionMeta(
         format="telethon",
         dc_id=row["dc_id"],
+        user_id=None,
         auth_key_present=bool(auth_key and len(auth_key) >= 32),
         raw_path=path,
     )
-
-    # Some Telethon versions / wrappers store extra entities
-    try:
-        # telethon.tl.types.User is sometimes cached in entities table
-        tables = {
-            r[0]
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-        }
-        if "entities" in tables:
-            # Heuristic: look for a positive user_id
-            for r in conn.execute(
-                "SELECT id FROM entities WHERE id > 0 LIMIT 5"
-            ).fetchall():
-                # Telethon stores peer ids; users are positive
-                uid = r[0]
-                if uid and uid > 0:
-                    meta.user_id = int(uid)
-                    break
-    except Exception:  # noqa: BLE001
-        pass
-
-    return meta
 
 
 def _read_pyrogram(conn: sqlite3.Connection, path: Path) -> SessionMeta:

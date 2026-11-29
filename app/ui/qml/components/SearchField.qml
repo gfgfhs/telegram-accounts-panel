@@ -1,0 +1,37 @@
+import ThemeModule 1.0
+import QtQuick
+import QtQuick.Controls
+
+TextField {
+    id: root
+
+    placeholderText: "Поиск…"
+    color: Theme.textPrimary
+    placeholderTextColor: Theme.textMuted
+    selectionColor: Theme.accent
+    selectedTextColor: Theme.onAccent
+    font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeNormal
+    leftPadding: 38
+    rightPadding: 12
+    selectByMouse: true
+
+    background: Rectangle {
+        implicitHeight: 38
+        radius: Theme.radiusMedium
+        color: Theme.surface
+        border.width: 1
+        border.color: root.activeFocus ? Theme.accent : Theme.border
+        Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+    }
+
+    Text {
+        anchors.left: parent.left
+        anchors.leftMargin: 13
+        anchors.verticalCenter: parent.verticalCenter
+        text: "\uE721"
+        font.family: Theme.iconFont
+        font.pixelSize: 14
+        color: Theme.textMuted
+    }
+}
