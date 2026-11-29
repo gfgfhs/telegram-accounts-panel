@@ -5,20 +5,19 @@ All paths are relative to the executable or script location.
 
 from pathlib import Path
 import sys
-import os
 
 
 def get_base_dir() -> Path:
     """
     Return the base directory of the application.
-    When frozen (Nuitka/PyInstaller), use the executable directory.
-    Otherwise, use the directory containing the main script.
+
+    PyInstaller sets sys.frozen, Nuitka does not (it defines a module-level
+    __compiled__ instead), so both are checked. In both cases the folder with
+    the .exe is used, so data/ lives next to the program.
     """
-    if getattr(sys, "frozen", False):
-        # Running as compiled executable
-        return Path(sys.executable).resolve().parent
-    # Running as script
-    # main.py is in project root
+    if getattr(sys, "frozen", False) or "__compiled__" in globals():
+        return Path(sys.argv[0]).resolve().parent
+    # Running from sources: main.py is in the project root
     return Path(__file__).resolve().parent.parent.parent
 
 
