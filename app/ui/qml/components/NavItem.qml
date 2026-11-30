@@ -6,7 +6,10 @@ Rectangle {
     id: root
     property string title: ""
     property string glyph: ""
-    property bool active: false
+    property bool active: false      // выбранная страница: подсветка + полоска слева
+    property bool subtle: false      // группа с активным пунктом внутри: только цвет текста
+    property bool chevron: false     // стрелка «раскрывающегося» пункта
+    property bool open: false
     property int badgeCount: 0
     signal clicked()
 
@@ -39,15 +42,15 @@ Rectangle {
             text: root.glyph
             font.family: Theme.iconFont
             font.pixelSize: 16
-            color: root.active ? Theme.accent : Theme.textSecondary
+            color: (root.active || root.subtle) ? Theme.accent : Theme.textSecondary
         }
         Text {
             Layout.fillWidth: true
             text: root.title
-            color: root.active ? Theme.textPrimary : Theme.textSecondary
+            color: (root.active || root.subtle) ? Theme.textPrimary : Theme.textSecondary
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeNormal
-            font.bold: root.active
+            font.bold: root.active || root.subtle
             elide: Text.ElideRight
         }
         Rectangle {
@@ -65,6 +68,15 @@ Rectangle {
                 font.pixelSize: 11
                 font.bold: true
             }
+        }
+        Text {
+            visible: root.chevron
+            text: "\uE70D"
+            font.family: Theme.iconFont
+            font.pixelSize: 11
+            color: Theme.textMuted
+            rotation: root.open ? 180 : 0
+            Behavior on rotation { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
     }
 

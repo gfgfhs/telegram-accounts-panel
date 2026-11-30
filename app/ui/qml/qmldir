@@ -20,6 +20,7 @@ EmptyState 1.0 components/EmptyState.qml
 FieldLabel 1.0 components/FieldLabel.qml
 FilterChip 1.0 components/FilterChip.qml
 NavItem 1.0 components/NavItem.qml
+NavGroup 1.0 components/NavGroup.qml
 PageHeader 1.0 components/PageHeader.qml
 ResizeEdge 1.0 components/ResizeEdge.qml
 SearchField 1.0 components/SearchField.qml

@@ -31,16 +31,21 @@ ApplicationWindow {
         highlightedText: Theme.onAccent
     }
 
-    readonly property var navItems: [
-        { title: "Аккаунты",    glyph: "\uE716" },
-        { title: "Управление",  glyph: "\uE70F" },
-        { title: "Импорт",      glyph: "\uE896" },
-        { title: "Конвертация", glyph: "\uE895" },
-        { title: "Проверки",    glyph: "\uE73E" },
-        { title: "Рассылка",    glyph: "\uE715" },
-        { title: "Задачи",      glyph: "\uE8FD" },
-        { title: "Журнал",      glyph: "\uE8A5" },
-        { title: "Настройки",   glyph: "\uE713" }
+    // Меню: 4 пункта вместо 9. Номера страниц = порядок в StackLayout ниже.
+    readonly property var navGroups: [
+        { title: "Аккаунты", glyph: "\uE716", items: [
+            { title: "Список",      page: 0 },
+            { title: "Управление",  page: 1 },
+            { title: "Импорт",      page: 2 },
+            { title: "Конвертация", page: 3 },
+            { title: "Проверки",    page: 4 }
+        ] },
+        { title: "Рассылка", glyph: "\uE715", page: 5 },
+        { title: "Задачи", glyph: "\uE8FD", items: [
+            { title: "Задачи", page: 6 },
+            { title: "Журнал",  page: 7 }
+        ] },
+        { title: "Настройки", glyph: "\uE713", page: 8 }
     ]
 
     onCurrentPageChanged: pageFade.restart()
@@ -119,15 +124,17 @@ ApplicationWindow {
                     }
 
                     Repeater {
-                        model: root.navItems
-                        delegate: NavItem {
-                            required property int index
+                        model: root.navGroups
+                        delegate: NavGroup {
                             required property var modelData
                             title: modelData.title
                             glyph: modelData.glyph
-                            active: root.currentPage === index
-                            badgeCount: index === 6 ? root.runningTasks : 0
-                            onClicked: root.currentPage = index
+                            subItems: modelData.items !== undefined ? modelData.items : []
+                            directPage: modelData.page !== undefined ? modelData.page : -1
+                            currentPage: root.currentPage
+                            expanded: modelData.title === "Аккаунты"
+                            badgeCount: modelData.title === "Задачи" ? root.runningTasks : 0
+                            onPageRequested: function(page) { root.goTo(page) }
                         }
                     }
 
