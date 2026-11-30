@@ -28,7 +28,7 @@ ApplicationWindow {
         button: Theme.surfaceHover
         buttonText: Theme.textPrimary
         highlight: Theme.accent
-        highlightedText: Theme.onAccent
+        highlightedText: Theme.textOnAccent
     }
 
     // Меню: 4 пункта вместо 9. Номера страниц = порядок в StackLayout ниже.
@@ -102,7 +102,7 @@ ApplicationWindow {
                                 text: "\uE724"
                                 font.family: Theme.iconFont
                                 font.pixelSize: 18
-                                color: Theme.onAccent
+                                color: Theme.textOnAccent
                             }
                         }
                         ColumnLayout {

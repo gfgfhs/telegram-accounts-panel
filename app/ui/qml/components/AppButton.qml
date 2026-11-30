@@ -51,7 +51,7 @@ Button {
     contentItem: Text {
         text: root.text
         font: root.font
-        color: !root.enabled ? Theme.textMuted : (root.filled ? Theme.onAccent : Theme.textPrimary)
+        color: !root.enabled ? Theme.textMuted : (root.filled ? Theme.textOnAccent : Theme.textPrimary)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight

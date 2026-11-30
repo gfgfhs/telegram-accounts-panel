@@ -63,7 +63,7 @@ Rectangle {
                 id: cnt
                 anchors.centerIn: parent
                 text: root.badgeCount
-                color: Theme.onAccent
+                color: Theme.textOnAccent
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 font.bold: true

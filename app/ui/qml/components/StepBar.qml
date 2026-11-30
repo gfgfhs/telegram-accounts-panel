@@ -32,7 +32,7 @@ RowLayout {
                     font.family: item.done ? Theme.iconFont : Theme.fontFamily
                     font.pixelSize: item.done ? 13 : Theme.fontSizeNormal
                     font.bold: true
-                    color: (item.done || item.now) ? Theme.onAccent : Theme.textMuted
+                    color: (item.done || item.now) ? Theme.textOnAccent : Theme.textMuted
                 }
                 MouseArea {
                     anchors.fill: parent

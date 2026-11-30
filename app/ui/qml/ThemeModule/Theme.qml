@@ -14,7 +14,8 @@ QtObject {
     readonly property color textMuted: "#6c7589"
     readonly property color accent: "#3aa0f5"
     readonly property color accentHover: "#63b6f8"
-    readonly property color onAccent: "#07131f"
+    // ВАЖНО: имя не может начинаться с "on" + заглавная буква (QML считает такое обработчиком сигнала)
+    readonly property color textOnAccent: "#07131f"
     readonly property color success: "#4cd48a"
     readonly property color warning: "#f2b84b"
     readonly property color error: "#f06a6a"
