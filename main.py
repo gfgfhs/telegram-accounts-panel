@@ -15,7 +15,7 @@ from PySide6.QtCore import QUrl, QObject, Slot, Signal, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 import qasync
 
-from app.core.paths import ensure_dirs, BASE_DIR, DATA_DIR
+from app.core.paths import ensure_dirs, RESOURCE_DIR, DATA_DIR
 from app.core.async_bridge import AsyncBridge
 from app.core.log import setup_logging, get_logger, get_emitter
 from app.core.task_manager import TaskManager, TaskInfo
@@ -636,7 +636,9 @@ def main() -> int:
     ctx.setContextProperty("appController", controller)
     ctx.setContextProperty("logEmitter", log_emitter)
 
-    qml_dir = BASE_DIR / "app" / "ui" / "qml"
+    # QML лежит в ресурсах программы (в one-file exe - во временной папке распаковки),
+    # а data/ - рядом с exe (DATA_DIR).
+    qml_dir = RESOURCE_DIR / "app" / "ui" / "qml"
     engine.addImportPath(str(qml_dir))
     engine.load(QUrl.fromLocalFile(str(qml_dir / "main.qml")))
 

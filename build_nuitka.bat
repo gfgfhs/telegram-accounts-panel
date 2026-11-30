@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-echo === Telegram Accounts Panel - Nuitka build ===
+echo === Telegram Accounts Panel - Nuitka build (single exe) ===
 echo.
 
 where python >nul 2>&1
@@ -18,12 +18,13 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem --onefile removed: it adds a compression step (slower build), starts slowly
-rem (unpacks to a temp folder) and breaks the portable data\ path.
+rem One exe: the program unpacks itself to a temp folder on start (takes a few seconds),
+rem data\ is created next to the exe. Add --onefile-no-compression for a faster build
+rem (the exe gets bigger).
 echo.
 echo Building (first build can take 20-40 minutes, next ones are faster)...
 python -m nuitka ^
-  --standalone ^
+  --onefile ^
   --jobs=%NUMBER_OF_PROCESSORS% ^
   --lto=no ^
   --windows-console-mode=disable ^
@@ -44,9 +45,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist dist\main.dist\data mkdir dist\main.dist\data
-
 echo.
-echo Done: dist\main.dist\TelegramAccountsPanel.exe
-echo Copy the whole dist\main.dist folder anywhere - data\ lives next to the exe.
+echo Done: dist\TelegramAccountsPanel.exe
+echo Send this single file. On first run it creates data\ next to itself.
 endlocal

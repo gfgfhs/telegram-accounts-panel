@@ -1,27 +1,48 @@
 """
 Module for managing application paths in a portable manner.
-All paths are relative to the executable or script location.
+
+BASE_DIR     - папка, где лежит .exe (сюда пишется data/). В режиме one-file это папка
+               оригинального exe, а не временная папка распаковки.
+RESOURCE_DIR - папка с встроенными ресурсами (QML и т.п.). В one-file это временная
+               папка, в которую exe распаковывается при запуске.
 """
 
 from pathlib import Path
 import sys
 
+_SOURCE_ROOT = Path(__file__).resolve().parent.parent.parent
+
 
 def get_base_dir() -> Path:
     """
-    Return the base directory of the application.
+    Folder with the .exe (data/ is created next to it).
 
-    PyInstaller sets sys.frozen, Nuitka does not (it defines a module-level
-    __compiled__ instead), so both are checked. In both cases the folder with
-    the .exe is used, so data/ lives next to the program.
+    - Nuitka: sys.frozen не выставляется, есть глобальная __compiled__.
+      В one-file __file__ указывает во временную папку, поэтому берём путь оригинального exe.
+    - PyInstaller: sys.frozen + sys.executable (в one-file это путь к самому exe).
+    - Исходники: корень проекта.
     """
-    if getattr(sys, "frozen", False) or "__compiled__" in globals():
+    compiled = globals().get("__compiled__")
+    if compiled is not None:
+        containing = getattr(compiled, "containing_dir", None)
+        if containing and "onefile_" not in str(containing):
+            return Path(containing).resolve()
         return Path(sys.argv[0]).resolve().parent
-    # Running from sources: main.py is in the project root
-    return Path(__file__).resolve().parent.parent.parent
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return _SOURCE_ROOT
+
+
+def get_resource_dir() -> Path:
+    """Folder where bundled resources (app/ui/qml, ...) live."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)  # PyInstaller
+    # Nuitka (standalone и one-file) и исходники: __file__ всегда внутри папки с ресурсами
+    return _SOURCE_ROOT
 
 
 BASE_DIR: Path = get_base_dir()
+RESOURCE_DIR: Path = get_resource_dir()
 DATA_DIR: Path = BASE_DIR / "data"
 SESSIONS_DIR: Path = DATA_DIR / "sessions"
 LOGS_DIR: Path = DATA_DIR / "logs"
