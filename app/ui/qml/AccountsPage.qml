@@ -336,11 +336,6 @@ Item {
                 title: "Аккаунтов пока нет"
                 subtitle: "Импортируйте tdata или сессии Telethon / Pyrogram — папкой или .zip"
                 AppButton { text: "Импортировать"; onClicked: root.navigate(2) }
-                AppButton {
-                    text: "Демо-данные"
-                    buttonType: "ghost"
-                    onClicked: appController.load_test_accounts()
-                }
             }
 
             EmptyState {
