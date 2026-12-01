@@ -3,9 +3,8 @@ setlocal
 cd /d "%~dp0"
 
 rem ============================================================
-rem  БЫСТРАЯ сборка одним exe (PyInstaller). Обычно 2-5 минут вместо 20+
- rem  у Nuitka. Повторные сборки ещё быстрее (кэш в build\).
-rem  Результат: dist\TelegramAccountsPanel.exe  (data\ создаётся рядом с ним)
+rem  Fast single-exe build (PyInstaller). Usually 2-5 minutes instead of 20+ with Nuitka.
+rem  Result: dist\TelegramAccountsPanel.exe  (data\ is created next to it)
 rem ============================================================
 
 where python >nul 2>&1
@@ -21,7 +20,7 @@ if errorlevel 1 (
   if errorlevel 1 exit /b 1
 )
 
-python -c "import PySide6, qasync, telethon, pyrogram, opentele, aiosqlite" >nul 2>&1
+python -c "import PySide6, PyQt5.QtCore, qasync, telethon, pyrogram, opentele, aiosqlite" >nul 2>&1
 if errorlevel 1 (
   echo Installing project dependencies...
   pip install -r requirements.txt
@@ -35,6 +34,8 @@ python -m PyInstaller --noconfirm --onefile --windowed ^
   --collect-submodules app ^
   --hidden-import PySide6.QtQuick ^
   --hidden-import PySide6.QtQuickControls2 ^
+  --hidden-import PyQt5.QtCore ^
+  --hidden-import PyQt5.sip ^
   --collect-all opentele ^
   --exclude-module tkinter ^
   --exclude-module unittest ^
@@ -42,7 +43,7 @@ python -m PyInstaller --noconfirm --onefile --windowed ^
   main.py
 
 if errorlevel 1 (
-  echo Build failed.
+  echo Build failed. If the log mentions "multiple Qt bindings" - send it to the developer.
   exit /b 1
 )
 
