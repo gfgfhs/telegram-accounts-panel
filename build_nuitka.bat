@@ -18,20 +18,28 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem One exe: the program unpacks itself to a temp folder on start (takes a few seconds),
-rem data\ is created next to the exe. Add --onefile-no-compression for a faster build
-rem (the exe gets bigger).
+rem Speed-ups compared to the previous version:
+rem  --onefile-no-compression : skips the final compression step (exe is bigger, build is faster)
+rem  --python-flag=no_docstrings : less code to compile
+rem  --nofollow-import-to : do not compile unused stdlib/dev packages
+rem  --jobs : use all CPU cores, --lto=no : skip slow link-time optimisation
+rem Tip: add the project folder and %%TEMP%% to Windows Defender exclusions - it scans
+rem thousands of generated C files and slows the build a lot.
+rem Tip: do not delete dist\main.build between builds, repeat builds reuse it.
 echo.
-echo Building (first build can take 20-40 minutes, next ones are faster)...
+echo Building (first build is long, next ones are faster)...
 python -m nuitka ^
   --onefile ^
+  --onefile-no-compression ^
   --jobs=%NUMBER_OF_PROCESSORS% ^
   --lto=no ^
+  --python-flag=no_docstrings ^
   --windows-console-mode=disable ^
   --enable-plugin=pyside6 ^
   --include-qt-plugins=qml ^
   --include-package=app ^
   --include-data-dir=app/ui/qml=app/ui/qml ^
+  --nofollow-import-to=tkinter,unittest,pytest,setuptools,pip,test ^
   --noinclude-pytest-mode=nofollow ^
   --noinclude-setuptools-mode=nofollow ^
   --noinclude-unittest-mode=nofollow ^
