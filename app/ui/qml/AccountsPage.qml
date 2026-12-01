@@ -176,7 +176,7 @@ Item {
                                 text: "\uE73E"
                                 font.family: Theme.iconFont
                                 font.pixelSize: 12
-                                color: Theme.onAccent
+                                color: Theme.textOnAccent
                             }
                             TapHandler {
                                 onTapped: {
@@ -258,7 +258,7 @@ Item {
                                     text: "\uE73E"
                                     font.family: Theme.iconFont
                                     font.pixelSize: 12
-                                    color: Theme.onAccent
+                                    color: Theme.textOnAccent
                                 }
                             }
                             Text {
