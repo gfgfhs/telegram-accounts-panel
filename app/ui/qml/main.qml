@@ -48,7 +48,11 @@ ApplicationWindow {
         { title: "Настройки", glyph: "\uE713", page: 8 }
     ]
 
-    onCurrentPageChanged: pageFade.restart()
+    onCurrentPageChanged: {
+        // сброс opacity перед анимацией — без «вспышки» и залипания
+        stack.opacity = 0
+        pageFade.restart()
+    }
 
     function goTo(page) { root.currentPage = page }
 
@@ -189,6 +193,7 @@ ApplicationWindow {
                     anchors.margins: 28
                     anchors.topMargin: 24
                     currentIndex: root.currentPage
+                    opacity: 1
 
                     AccountsPage { onNavigate: function(page) { root.goTo(page) } }
                     ManagePage { }
@@ -207,7 +212,7 @@ ApplicationWindow {
                     property: "opacity"
                     from: 0
                     to: 1
-                    duration: Theme.animNormal
+                    duration: 160
                     easing.type: Easing.OutCubic
                 }
             }

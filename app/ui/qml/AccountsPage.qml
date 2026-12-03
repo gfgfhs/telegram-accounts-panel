@@ -389,6 +389,13 @@ Item {
                     AppButton { text: "Конвертировать"; buttonType: "secondary"; onClicked: root.navigate(3) }
                     AppButton { text: "Рассылка";       buttonType: "secondary"; onClicked: root.navigate(5) }
                     AppButton { text: "Управление";     buttonType: "secondary"; onClicked: root.navigate(1) }
+                    // Portable — только при выборе ровно одного аккаунта
+                    AppButton {
+                        text: "Portable"
+                        buttonType: "secondary"
+                        visible: accountsModel.selectedCount === 1
+                        onClicked: appController.launch_portable_first_selected()
+                    }
                     AppButton { text: "Снять выбор";    buttonType: "ghost";     onClicked: accountsModel.clear_selection() }
                 }
             }
