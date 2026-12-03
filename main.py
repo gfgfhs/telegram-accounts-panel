@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sys
 import asyncio
+from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 
@@ -456,11 +457,21 @@ class AppController(QObject):
             try:
                 codes = await self._mgr.fetch_login_codes(acc)
                 if not codes:
-                    self.codesFetched.emit("(no codes found in 777000)")
+                    self.codesFetched.emit("(кодов в чате 777000 не найдено)")
                 else:
-                    lines = [f"{c.code}  -  {c.message[:80]}" for c in codes]
+                    lines = []
+                    for c in codes:
+                        if c.date:
+                            try:
+                                ts = datetime.fromtimestamp(c.date).strftime("%d.%m.%Y %H:%M:%S")
+                            except (OSError, ValueError, OverflowError):
+                                ts = str(c.date)
+                        else:
+                            ts = "—"
+                        # код | время | текст
+                        lines.append(f"{c.code}  |  {ts}  |  {c.message[:70]}")
                     self.codesFetched.emit("\n".join(lines))
-                self.manageStatus.emit(f"Codes found: {len(codes)}")
+                self.manageStatus.emit(f"Кодов найдено: {len(codes)}")
             except Exception as err:  # noqa: BLE001
                 self.manageStatus.emit(f"Codes error: {err}")
 
@@ -531,12 +542,11 @@ class AppController(QObject):
             )
             info.result = report
             info.message = (
-                f"Mail done: ok={report.success} fail={report.failed} "
-                f"flood={report.flood_waits}"
+                f"Mail done: ok={report.success} fail={report.failed}"
             )
             self._last_mail_report = report
 
-        tid = self._tasks.submit(f"Mailing ({len(ids)} acc)", factory, total=0)
+        tid = self._tasks.submit(f"Mailing ({len(ids)})", factory, total=0)
         self._current_mail_task_id = tid
         self.mailStarted.emit(tid)
 
@@ -550,110 +560,90 @@ class AppController(QObject):
         if path:
             Path(path).write_text(self._last_mail_report.summary_text(), encoding="utf-8")
 
-    # ---- Task routing ----
+    # ---- Task signals ----
 
     def _on_task_updated(self, task_id: str) -> None:
-        info = self._tasks.get_task_info(task_id)
+        info = self._tasks.get(task_id)
         if not info:
             return
+        pct = int(info.progress * 100) if info.total else 0
+        msg = info.message or ""
         if task_id == self._current_import_task_id:
-            self.importProgress.emit(info.progress, info.message or "")
+            self.importProgress.emit(pct, msg)
         elif task_id == self._current_convert_task_id:
-            self.convertProgress.emit(info.progress, info.message or "")
+            self.convertProgress.emit(pct, msg)
         elif task_id == self._current_check_task_id:
-            self.checkProgress.emit(info.progress, info.message or "")
+            self.checkProgress.emit(pct, msg)
         elif task_id == self._current_mail_task_id:
-            self.mailProgress.emit(info.progress, info.message or "")
+            self.mailProgress.emit(pct, msg)
 
     def _on_task_finished(self, task_id: str) -> None:
-        info = self._tasks.get_task_info(task_id)
+        info = self._tasks.get(task_id)
+        if not info:
+            return
+        report = getattr(info, "result", None)
+        summary = ""
+        if report is not None and hasattr(report, "summary_text"):
+            summary = report.summary_text()
+        elif info.message:
+            summary = info.message
+
         if task_id == self._current_import_task_id:
-            summary = ""
-            if info and isinstance(info.result, ImportReport):
-                self._last_import_report = info.result
-                summary = info.result.summary_text()
             self.importFinished.emit(task_id, summary)
+            self._current_import_task_id = None
             asyncio.ensure_future(self._reload_accounts_async())
         elif task_id == self._current_convert_task_id:
-            summary = ""
-            if info and isinstance(info.result, ConvertReport):
-                self._last_convert_report = info.result
-                summary = info.result.summary_text()
             self.convertFinished.emit(task_id, summary)
+            self._current_convert_task_id = None
         elif task_id == self._current_check_task_id:
-            summary = ""
-            if info and isinstance(info.result, CheckReport):
-                self._last_check_report = info.result
-                summary = info.result.summary_text()
             self.checkFinished.emit(task_id, summary)
-            asyncio.ensure_future(self._reload_accounts_async())
-        elif task_id == self._current_profile_task_id:
-            msg = info.message if info else "Profile update finished"
-            self.manageStatus.emit(msg)
-            self.manageBusy.emit(False)
+            self._current_check_task_id = None
             asyncio.ensure_future(self._reload_accounts_async())
         elif task_id == self._current_mail_task_id:
-            summary = ""
-            if info and isinstance(info.result, MailReport):
-                self._last_mail_report = info.result
-                summary = info.result.summary_text()
-            elif self._last_mail_report:
-                summary = self._last_mail_report.summary_text()
             self.mailFinished.emit(task_id, summary)
+            self._current_mail_task_id = None
+        elif task_id == self._current_profile_task_id:
+            self.manageBusy.emit(False)
+            self.manageStatus.emit(summary or "Profile done")
+            self._current_profile_task_id = None
+            asyncio.ensure_future(self._reload_accounts_async())
 
 
 def main() -> int:
     ensure_dirs()
     setup_logging()
     log = get_logger()
-    log.info("Starting application")
+    log.info("Starting Telegram Accounts Panel")
 
     app = QApplication(sys.argv)
-    app.setApplicationName("Telegram Accounts Panel")
-    app.setOrganizationName("TelegramPanel")
-    app.setApplicationVersion("1.0.0")
+    app.setApplicationName("TG Panel")
+    app.setOrganizationName("TGPanel")
 
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
 
-    settings_store = SettingsStore()
-    settings = settings_store.load()
-
     db = Database()
+    settings_store = SettingsStore()
+    task_manager = TaskManager()
     accounts_model = AccountsModel()
-    task_manager = TaskManager(max_concurrent=int(settings.max_concurrent_tasks))
-    task_manager.set_loop(loop)
-    bridge = AsyncBridge()
-    bridge.set_loop(loop)
     controller = AppController(accounts_model, task_manager, db, settings_store)
-    log_emitter = get_emitter()
 
     engine = QQmlApplicationEngine()
-    ctx = engine.rootContext()
-    ctx.setContextProperty("accountsModel", accounts_model)
-    ctx.setContextProperty("taskManager", task_manager)
-    ctx.setContextProperty("asyncBridge", bridge)
-    ctx.setContextProperty("appController", controller)
-    ctx.setContextProperty("logEmitter", log_emitter)
+    engine.addImportPath(str(RESOURCE_DIR / "qml"))
+    engine.rootContext().setContextProperty("appController", controller)
+    engine.rootContext().setContextProperty("accountsModel", accounts_model)
+    engine.rootContext().setContextProperty("taskManager", task_manager)
+    engine.rootContext().setContextProperty("logEmitter", get_emitter())
 
-    # QML лежит в ресурсах программы (в one-file exe - во временной папке распаковки),
-    # а data/ - рядом с exe (DATA_DIR).
-    qml_dir = RESOURCE_DIR / "app" / "ui" / "qml"
-    engine.addImportPath(str(qml_dir))
-    engine.load(QUrl.fromLocalFile(str(qml_dir / "main.qml")))
-
+    qml_main = RESOURCE_DIR / "qml" / "main.qml"
+    engine.load(QUrl.fromLocalFile(str(qml_main)))
     if not engine.rootObjects():
-        print("Failed to load QML", file=sys.stderr)
+        log.error("Failed to load QML")
         return 1
 
-    log.info("UI loaded")
-
-    async def _startup() -> None:
-        await db.connect()
-        log.info("Database connected: %s", db.db_path)
-        await controller._reload_accounts_async()
-
-    QTimer.singleShot(0, lambda: asyncio.ensure_future(_startup()))
+    # Load accounts after event loop is running
+    QTimer.singleShot(0, controller.reload_accounts)
+    QTimer.singleShot(50, controller.load_settings_to_ui)
 
     with loop:
         return loop.run_forever()

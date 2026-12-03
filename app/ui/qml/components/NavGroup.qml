@@ -23,12 +23,17 @@ ColumnLayout {
         }
         return false
     }
+    // Фиксированная высота подпунктов — без бага «implicitHeight = 0 при clip»
+    readonly property int subHeight: hasItems ? subItems.length * 36 + (subItems.length - 1) * 2 : 0
 
     Layout.fillWidth: true
     spacing: 2
 
-    // Если на страницу из группы перешли извне (например, из панели массовых действий) - раскрываемся.
-    onActiveChanged: if (active && hasItems) expanded = true
+    // Если перешли на страницу группы извне — всегда раскрываем
+    onActiveChanged: {
+        if (active && hasItems)
+            expanded = true
+    }
 
     NavItem {
         title: root.title
@@ -40,9 +45,17 @@ ColumnLayout {
         badgeCount: root.badgeCount
         onClicked: {
             if (root.hasItems) {
-                root.expanded = !root.expanded
-                if (root.expanded && !root.active)
+                // Если уже открыто и активны — только переключаем expand.
+                // Если закрыто — открываем и при необходимости уходим на первую страницу.
+                if (!root.expanded) {
+                    root.expanded = true
+                    if (!root.active)
+                        root.pageRequested(root.subItems[0].page)
+                } else if (root.active) {
+                    root.expanded = false
+                } else {
                     root.pageRequested(root.subItems[0].page)
+                }
             } else {
                 root.pageRequested(root.directPage)
             }
@@ -51,12 +64,12 @@ ColumnLayout {
 
     Item {
         id: box
-        property real h: (root.expanded && root.hasItems) ? col.implicitHeight : 0
         Layout.fillWidth: true
-        Layout.preferredHeight: h
-        visible: h > 0.5
+        Layout.preferredHeight: (root.expanded && root.hasItems) ? root.subHeight : 0
         clip: true
-        Behavior on h { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on Layout.preferredHeight {
+            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+        }
 
         Column {
             id: col
