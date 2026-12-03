@@ -6,16 +6,16 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: root
     visible: true
-    width: 1360
-    height: 840
-    minimumWidth: 1100
-    minimumHeight: 650
+    width: 1280
+    height: 820
+    minimumWidth: 960
+    minimumHeight: 600
     title: "Панель управления Telegram-аккаунтами"
     color: Theme.background
-    // Безрамочное окно со своей панелью заголовка (ТЗ: опция). Чтобы вернуть стандартную
-    // рамку Windows - замените flags на Qt.Window и уберите TitleBar и ResizeEdge.
     flags: Qt.Window | Qt.FramelessWindowHint
 
+    // 0 Аккаунты, 1 Управление, 2 Импорт, 3 Конвертация, 4 Проверки,
+    // 5 Рассылка, 6 Задачи, 7 Журнал, 8 Настройки
     property int currentPage: 0
     property int runningTasks: 0
 
@@ -31,30 +31,12 @@ ApplicationWindow {
         highlightedText: Theme.textOnAccent
     }
 
-    // Меню: 4 пункта вместо 9. Номера страниц = порядок в StackLayout ниже.
-    readonly property var navGroups: [
-        { title: "Аккаунты", glyph: "\uE716", items: [
-            { title: "Список",      page: 0 },
-            { title: "Управление",  page: 1 },
-            { title: "Импорт",      page: 2 },
-            { title: "Конвертация", page: 3 },
-            { title: "Проверки",    page: 4 }
-        ] },
-        { title: "Рассылка", glyph: "\uE715", page: 5 },
-        { title: "Задачи", glyph: "\uE8FD", items: [
-            { title: "Задачи", page: 6 },
-            { title: "Журнал",  page: 7 }
-        ] },
-        { title: "Настройки", glyph: "\uE713", page: 8 }
-    ]
+    function goTo(page) { root.currentPage = page }
 
     onCurrentPageChanged: {
-        // сброс opacity перед анимацией — без «вспышки» и залипания
         stack.opacity = 0
         pageFade.restart()
     }
-
-    function goTo(page) { root.currentPage = page }
 
     ColumnLayout {
         anchors.fill: parent
@@ -71,7 +53,6 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
 
-            // ---------------- Боковая панель ----------------
             Rectangle {
                 Layout.preferredWidth: Theme.sideMenuWidth
                 Layout.fillHeight: true
@@ -86,102 +67,54 @@ ApplicationWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: Theme.spacingMedium
+                    anchors.margins: 12
                     spacing: 4
 
-                    RowLayout {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.topMargin: 8
-                        Layout.bottomMargin: Theme.spacingLarge
-                        Layout.leftMargin: 6
-                        spacing: 10
-
-                        Rectangle {
-                            Layout.preferredWidth: 38
-                            Layout.preferredHeight: 38
-                            radius: 12
-                            color: Theme.accent
-                            Text {
-                                anchors.centerIn: parent
-                                text: "\uE724"
-                                font.family: Theme.iconFont
-                                font.pixelSize: 18
-                                color: Theme.textOnAccent
-                            }
+                        Layout.topMargin: 4
+                        Layout.bottomMargin: 16
+                        Layout.leftMargin: 8
+                        spacing: 2
+                        Text {
+                            text: "TG Panel"
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 16
+                            font.bold: true
                         }
-                        ColumnLayout {
-                            spacing: 0
-                            Text {
-                                text: "TG Panel"
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeLarge
-                                font.bold: true
-                            }
-                            Text {
-                                text: "Управление аккаунтами"
-                                color: Theme.textMuted
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                            }
+                        Text {
+                            text: "Аккаунты Telegram"
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
                         }
                     }
 
-                    Repeater {
-                        model: root.navGroups
-                        delegate: NavGroup {
-                            required property var modelData
-                            title: modelData.title
-                            glyph: modelData.glyph
-                            subItems: modelData.items !== undefined ? modelData.items : []
-                            directPage: modelData.page !== undefined ? modelData.page : -1
-                            currentPage: root.currentPage
-                            expanded: modelData.title === "Аккаунты"
-                            badgeCount: modelData.title === "Задачи" ? root.runningTasks : 0
-                            onPageRequested: function(page) { root.goTo(page) }
-                        }
+                    NavItem {
+                        title: "Аккаунты"
+                        glyph: "\uE716"
+                        active: root.currentPage === 0
+                        onClicked: root.goTo(0)
+                    }
+                    NavItem {
+                        title: "Рассылка"
+                        glyph: "\uE715"
+                        active: root.currentPage === 5
+                        onClicked: root.goTo(5)
                     }
 
                     Item { Layout.fillHeight: true }
 
-                    Surface {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 64
-                        radius: Theme.radiusMedium
-                        shadow: false
-
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 2
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: "Аккаунтов: " + accountsModel.total
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeNormal
-                                font.bold: true
-                            }
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: "Выбрано: " + accountsModel.selectedCount
-                                color: accountsModel.selectedCount > 0 ? Theme.accent : Theme.textMuted
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeSmall
-                            }
-                        }
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "v1.0.0"
-                        color: Theme.textMuted
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeSmall
+                    NavItem {
+                        title: "Настройки"
+                        glyph: "\uE713"
+                        active: root.currentPage === 8
+                        onClicked: root.goTo(8)
                     }
                 }
             }
 
-            // ---------------- Контент ----------------
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -190,8 +123,6 @@ ApplicationWindow {
                 StackLayout {
                     id: stack
                     anchors.fill: parent
-                    anchors.margins: 28
-                    anchors.topMargin: 24
                     currentIndex: root.currentPage
                     opacity: 1
 
@@ -212,14 +143,13 @@ ApplicationWindow {
                     property: "opacity"
                     from: 0
                     to: 1
-                    duration: 160
+                    duration: 140
                     easing.type: Easing.OutCubic
                 }
             }
         }
     }
 
-    // Тонкая рамка по краю окна
     Rectangle {
         anchors.fill: parent
         color: "transparent"
@@ -228,7 +158,6 @@ ApplicationWindow {
         z: 200
     }
 
-    // Края для изменения размера
     ResizeEdge { window: root; edges: Qt.LeftEdge;   z: 150; anchors.left: parent.left;   anchors.top: parent.top;    anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 10; width: 5 }
     ResizeEdge { window: root; edges: Qt.RightEdge;  z: 150; anchors.right: parent.right; anchors.top: parent.top;    anchors.bottom: parent.bottom; anchors.topMargin: 10; anchors.bottomMargin: 10; width: 5 }
     ResizeEdge { window: root; edges: Qt.TopEdge;    z: 150; anchors.top: parent.top;     anchors.left: parent.left;   anchors.right: parent.right;   anchors.leftMargin: 10; anchors.rightMargin: 10; height: 4 }
@@ -241,9 +170,9 @@ ApplicationWindow {
     Toast {
         id: toast
         z: 100
-        anchors.right: parent.right
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.margins: 24
+        anchors.bottomMargin: 90
     }
 
     function notify(message) {
