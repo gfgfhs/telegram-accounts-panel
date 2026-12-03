@@ -2,24 +2,29 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // ---- Палитра (тёмная тема, акцент - голубой в стиле Telegram) ----
-    readonly property color background: "#0e1015"
-    readonly property color sidebar: "#12151c"
-    readonly property color surface: "#161a22"
-    readonly property color surfaceHover: "#1d222d"
-    readonly property color surfaceActive: "#24304a"
-    readonly property color border: "#262c3a"
-    readonly property color textPrimary: "#e8ebf2"
-    readonly property color textSecondary: "#a4adbf"
-    readonly property color textMuted: "#6c7589"
-    readonly property color accent: "#3aa0f5"
-    readonly property color accentHover: "#63b6f8"
-    // ВАЖНО: имя не может начинаться с "on" + заглавная буква (QML считает такое обработчиком сигнала)
-    readonly property color textOnAccent: "#07131f"
-    readonly property color success: "#4cd48a"
-    readonly property color warning: "#f2b84b"
-    readonly property color error: "#f06a6a"
-    readonly property color info: "#5ac8e8"
+    // ---- Палитра: глубокий тёмный фон + Telegram-акцент ----
+    readonly property color background: "#0b0d12"
+    readonly property color sidebar: "#0f1218"
+    readonly property color surface: "#141820"
+    readonly property color surfaceHover: "#1a1f2a"
+    readonly property color surfaceActive: "#222938"
+    readonly property color border: "#252b38"
+    readonly property color borderSubtle: "#1c212c"
+
+    readonly property color textPrimary: "#eef1f7"
+    readonly property color textSecondary: "#9aa3b5"
+    readonly property color textMuted: "#6b7385"
+
+    readonly property color accent: "#2a9ef5"
+    readonly property color accentHover: "#4db0f8"
+    readonly property color accentSoft: "#1a3a55"
+    // ВАЖНО: имя не может начинаться с "on" + заглавная (QML считает это обработчиком)
+    readonly property color textOnAccent: "#061018"
+
+    readonly property color success: "#3ecf8e"
+    readonly property color warning: "#f0b429"
+    readonly property color error: "#ef6b6b"
+    readonly property color info: "#4fc3e8"
 
     // ---- Типографика ----
     readonly property string fontFamily: "Segoe UI"
@@ -28,21 +33,21 @@ QtObject {
     readonly property int fontSizeNormal: 14
     readonly property int fontSizeLarge: 16
     readonly property int fontSizeTitle: 20
-    readonly property int fontSizeHeader: 26
+    readonly property int fontSizeHeader: 24
 
     // ---- Геометрия ----
-    readonly property int radiusSmall: 6
-    readonly property int radiusMedium: 10
-    readonly property int radiusLarge: 14
+    readonly property int radiusSmall: 8
+    readonly property int radiusMedium: 12
+    readonly property int radiusLarge: 16
     readonly property int spacingSmall: 8
     readonly property int spacingMedium: 12
     readonly property int spacingLarge: 20
-    readonly property int sideMenuWidth: 240
+    readonly property int sideMenuWidth: 248
     readonly property int headerHeight: 48
 
     // ---- Анимации ----
-    readonly property int animFast: 120
-    readonly property int animNormal: 220
+    readonly property int animFast: 100
+    readonly property int animNormal: 200
 
     // ---- Статусы аккаунтов ----
     function statusLabel(s) {

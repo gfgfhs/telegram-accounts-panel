@@ -2,40 +2,46 @@
 
 Portable Windows desktop app for mass management of Telegram accounts.
 
-## Features
+**Стек:** Python · PySide6 + QML · asyncio · Telethon / Pyrogram / opentele
 
-- Import tdata / Telethon / Pyrogram sessions
-- Convert between formats
-- Health checks (alive, spamblock, frozen, 2FA)
-- Groups, tags, notes, profile updates, sessions, 777000 codes
-- Launch Telegram Portable with account tdata
-- Multi-account mailing with FloodWait handling
-- Settings stored next to the executable (`data/`)
+## Возможности
 
-## Status
+- Импорт tdata / Telethon / Pyrogram (папка или .zip)
+- Конвертация между форматами
+- Проверки: alive, spamblock, frozen, 2FA
+- Группы, теги, заметки, профиль, сессии, коды 777000
+- Запуск Telegram Portable с tdata аккаунта
+- Мультиаккаунт-рассылка с обработкой FloodWait
+- Настройки и данные рядом с exe (`data/`)
 
-All planned stages (1–7) implemented.
-
-## Run from source
+## Запуск из исходников
 
 ```bash
 pip install -r requirements.txt
 python main.py
 ```
 
-## Build portable .exe (Windows)
+Нужен **Python 3.11+**.
+
+## Сборка portable .exe (Windows)
+
+Самый простой способ — **PyInstaller** (2–5 минут):
 
 ```bat
-build_nuitka.bat
+build_exe.bat
 ```
 
-Result: `dist\TelegramAccountsPanel.exe`
+Альтернативы:
 
-Copy the exe anywhere. On first run it creates `data/` beside itself (DB, sessions, logs, settings).
+| Скрипт | Движок | Время | Примечание |
+|--------|--------|-------|------------|
+| `build_exe.bat` | PyInstaller | ~2–5 мин | Рекомендуется |
+| `build_fast.bat` | PyInstaller | ~2–5 мин | То же, старое имя |
+| `build_nuitka.bat` | Nuitka | ~15–40 мин | Более «нативный» exe |
 
-Optional: put `Telegram.exe` in `data\Telegram\` for Portable launch.
+Результат: `dist\TelegramAccountsPanel.exe`
 
-## Layout
+Скопируй один файл куда угодно. При первом запуске рядом создаётся:
 
 ```
 TelegramAccountsPanel.exe
@@ -45,8 +51,18 @@ data/
   sessions/
   logs/
   export/
-  Telegram/          # optional Telegram.exe
+  Telegram/          # опционально: положи сюда Telegram.exe
 ```
+
+## Структура UI
+
+- **Аккаунты** — список, фильтры, массовые действия
+- **Управление** — группа, теги, профиль, сессии, коды, Portable
+- **Импорт / Конвертация / Проверки**
+- **Рассылка**
+- **Задачи / Журнал / Настройки**
+
+Тема: тёмный UI в стиле Telegram (QML + Theme singleton).
 
 ## License
 

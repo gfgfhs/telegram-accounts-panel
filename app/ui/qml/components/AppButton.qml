@@ -19,33 +19,42 @@ Button {
 
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSizeNormal
-    leftPadding: 16
-    rightPadding: 16
-    topPadding: 9
-    bottomPadding: 9
+    font.bold: filled
+    leftPadding: 18
+    rightPadding: 18
+    topPadding: 10
+    bottomPadding: 10
     hoverEnabled: true
 
-    scale: down ? 0.97 : 1.0
-    Behavior on scale { NumberAnimation { duration: 90 } }
+    scale: down ? 0.96 : 1.0
+    Behavior on scale { NumberAnimation { duration: 80; easing.type: Easing.OutCubic } }
 
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        implicitHeight: 38
+        implicitHeight: 40
         radius: Theme.radiusMedium
         border.width: root.filled ? 0 : 1
-        border.color: Theme.border
+        border.color: root.buttonType === "ghost"
+                      ? (root.hovered ? Theme.border : "transparent")
+                      : Theme.border
+
         color: {
             if (!root.enabled)
                 return root.filled ? Theme.surfaceActive : Theme.surfaceHover
             if (root.filled)
-                return root.down ? Qt.darker(root.baseColor, 1.2)
-                                 : (root.hovered ? Qt.lighter(root.baseColor, 1.12) : root.baseColor)
+                return root.down ? Qt.darker(root.baseColor, 1.18)
+                                 : (root.hovered ? Qt.lighter(root.baseColor, 1.1) : root.baseColor)
             if (root.buttonType === "ghost")
                 return root.hovered ? Theme.surfaceHover : "transparent"
             return root.hovered ? Theme.surfaceActive : Theme.surfaceHover
         }
+
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+        // мягкая тень у primary
+        layer.enabled: root.filled && root.enabled && root.buttonType === "primary"
+        layer.effect: null
     }
 
     contentItem: Text {
