@@ -14,8 +14,6 @@ ApplicationWindow {
     color: Theme.background
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    // 0 Аккаунты, 1 Управление, 2 Импорт, 3 Конвертация, 4 Проверки,
-    // 5 Рассылка, 6 Задачи, 7 Журнал, 8 Настройки
     property int currentPage: 0
     property int runningTasks: 0
 
@@ -54,7 +52,7 @@ ApplicationWindow {
             spacing: 0
 
             Rectangle {
-                Layout.preferredWidth: Theme.sideMenuWidth
+                Layout.preferredWidth: 170
                 Layout.fillHeight: true
                 color: Theme.sidebar
 
@@ -67,13 +65,13 @@ ApplicationWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 4
+                    anchors.margins: 10
+                    spacing: 2
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.topMargin: 4
-                        Layout.bottomMargin: 16
+                        Layout.topMargin: 6
+                        Layout.bottomMargin: 14
                         Layout.leftMargin: 8
                         spacing: 2
                         Text {
@@ -123,6 +121,7 @@ ApplicationWindow {
                 StackLayout {
                     id: stack
                     anchors.fill: parent
+                    anchors.margins: 20
                     currentIndex: root.currentPage
                     opacity: 1
 
@@ -143,7 +142,7 @@ ApplicationWindow {
                     property: "opacity"
                     from: 0
                     to: 1
-                    duration: 140
+                    duration: 120
                     easing.type: Easing.OutCubic
                 }
             }
@@ -172,7 +171,7 @@ ApplicationWindow {
         z: 100
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 90
+        anchors.bottomMargin: 80
     }
 
     function notify(message) {
