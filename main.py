@@ -16,8 +16,7 @@ from PySide6.QtCore import QUrl, QObject, Slot, Signal, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 import qasync
 
-from app.core.paths import ensure_dirs, RESOURCE_DIR, DATA_DIR, QML_DIR
-from app.core.async_bridge import AsyncBridge
+from app.core.paths import ensure_dirs, DATA_DIR, QML_DIR
 from app.core.log import setup_logging, get_logger, get_emitter
 from app.core.task_manager import TaskManager, TaskInfo
 from app.core.settings import SettingsStore, AppSettings
@@ -181,6 +180,8 @@ class AppController(QObject):
 
     async def _reload_accounts_async(self) -> None:
         try:
+            if self._db._conn is None:
+                await self._db.connect()
             rows = await self._db.list_accounts(limit=10000)
             self._accounts.set_accounts(rows)
             self.accountsReloaded.emit()
@@ -347,6 +348,7 @@ class AppController(QObject):
             report = await self._mgr.set_group_many(ids, grp)
             await self._reload_accounts_async()
             self.manageStatus.emit(f"Group set: ok={report.success} failed={report.failed}")
+            self.manageBusy.emit(False)
 
         asyncio.ensure_future(run())
 
@@ -362,6 +364,7 @@ class AppController(QObject):
             report = await self._mgr.add_tags_many(ids, tags)
             await self._reload_accounts_async()
             self.manageStatus.emit(f"Tags added: ok={report.success} failed={report.failed}")
+            self.manageBusy.emit(False)
 
         asyncio.ensure_future(run())
 
@@ -377,6 +380,7 @@ class AppController(QObject):
             ok = await self._mgr.update_metadata(int(ids[0]), note=note)
             await self._reload_accounts_async()
             self.manageStatus.emit("Note saved" if ok else "Failed to save note")
+            self.manageBusy.emit(False)
 
         asyncio.ensure_future(run())
 
@@ -411,6 +415,7 @@ class AppController(QObject):
             acc = await self._first_selected_account()
             if not acc:
                 self.manageStatus.emit("No account selected")
+                self.manageBusy.emit(False)
                 return
             try:
                 sessions = await self._mgr.list_sessions(acc)
@@ -425,6 +430,8 @@ class AppController(QObject):
                 self.manageStatus.emit(f"Sessions: {len(sessions)}")
             except Exception as err:  # noqa: BLE001
                 self.manageStatus.emit(f"Sessions error: {err}")
+            finally:
+                self.manageBusy.emit(False)
 
         asyncio.ensure_future(run())
 
@@ -436,12 +443,15 @@ class AppController(QObject):
             acc = await self._first_selected_account()
             if not acc:
                 self.manageStatus.emit("No account selected")
+                self.manageBusy.emit(False)
                 return
             try:
                 n = await self._mgr.terminate_other_sessions(acc)
                 self.manageStatus.emit(f"Terminated {n} other session(s)")
             except Exception as err:  # noqa: BLE001
                 self.manageStatus.emit(f"Terminate error: {err}")
+            finally:
+                self.manageBusy.emit(False)
 
         asyncio.ensure_future(run())
 
@@ -453,6 +463,7 @@ class AppController(QObject):
             acc = await self._first_selected_account()
             if not acc:
                 self.manageStatus.emit("No account selected")
+                self.manageBusy.emit(False)
                 return
             try:
                 codes = await self._mgr.fetch_login_codes(acc)
@@ -473,6 +484,8 @@ class AppController(QObject):
                 self.manageStatus.emit(f"Кодов найдено: {len(codes)}")
             except Exception as err:  # noqa: BLE001
                 self.manageStatus.emit(f"Codes error: {err}")
+            finally:
+                self.manageBusy.emit(False)
 
         asyncio.ensure_future(run())
 
@@ -560,10 +573,11 @@ class AppController(QObject):
     # ---- Task signals ----
 
     def _on_task_updated(self, task_id: str) -> None:
-        info = self._tasks.get(task_id)
+        info = self._tasks.get_task_info(task_id)
         if not info:
             return
-        pct = int(info.progress * 100) if info.total else 0
+        # progress уже 0–100
+        pct = int(info.progress)
         msg = info.message or ""
         if task_id == self._current_import_task_id:
             self.importProgress.emit(pct, msg)
@@ -575,7 +589,7 @@ class AppController(QObject):
             self.mailProgress.emit(pct, msg)
 
     def _on_task_finished(self, task_id: str) -> None:
-        info = self._tasks.get(task_id)
+        info = self._tasks.get_task_info(task_id)
         if not info:
             return
         report = getattr(info, "result", None)
@@ -623,11 +637,11 @@ def main() -> int:
     db = Database()
     settings_store = SettingsStore()
     task_manager = TaskManager()
+    task_manager.set_loop(loop)
     accounts_model = AccountsModel()
     controller = AppController(accounts_model, task_manager, db, settings_store)
 
     engine = QQmlApplicationEngine()
-    # Импорты компонентов/ThemeModule идут относительно QML_DIR
     engine.addImportPath(str(QML_DIR))
     engine.rootContext().setContextProperty("appController", controller)
     engine.rootContext().setContextProperty("accountsModel", accounts_model)
@@ -645,8 +659,17 @@ def main() -> int:
         log.error("Failed to load QML from %s", qml_main)
         return 1
 
-    QTimer.singleShot(0, controller.reload_accounts)
-    QTimer.singleShot(50, controller.load_settings_to_ui)
+    async def _startup() -> None:
+        try:
+            await db.connect()
+            log.info("Database connected: %s", db.db_path)
+            await controller._reload_accounts_async()
+            controller.load_settings_to_ui()
+        except Exception as err:  # noqa: BLE001
+            log.exception("Startup failed: %s", err)
+
+    # Запускаем init после старта loop
+    QTimer.singleShot(0, lambda: asyncio.ensure_future(_startup()))
 
     with loop:
         return loop.run_forever()
