@@ -124,7 +124,6 @@ async def _check_alive(managed: ManagedClient, result: CheckResult) -> bool:
     except Exception as exc:  # noqa: BLE001
         text = str(exc)
         low = text.lower()
-        # Telethon / MTProto auth failures
         if any(
             k in low
             for k in (
@@ -164,9 +163,6 @@ async def _check_spambot(managed: ManagedClient, result: CheckResult) -> None:
     """Talk to @SpamBot and parse restriction status."""
     try:
         if managed.kind == "telethon":
-            from telethon.tl.functions.messages import GetHistoryRequest
-            from telethon.tl.types import InputPeerUser
-
             entity = await managed.client.get_entity("SpamBot")
             await managed.client.send_message(entity, "/start")
             await asyncio.sleep(1.5)
@@ -182,7 +178,6 @@ async def _check_spambot(managed: ManagedClient, result: CheckResult) -> None:
 
         full = "\n".join(texts).lower()
 
-        # No limits
         if any(
             p in full
             for p in (
@@ -198,7 +193,6 @@ async def _check_spambot(managed: ManagedClient, result: CheckResult) -> None:
                 result.status_reason = "Нет ограничений (SpamBot)"
             return
 
-        # Permanent / limited
         until = None
         m = re.search(
             r"(\d{1,2}\s+\w+\s+\d{4}|\d{4}-\d{2}-\d{2}|until[:\s]+[^\n.]+)",
@@ -226,7 +220,6 @@ async def _check_spambot(managed: ManagedClient, result: CheckResult) -> None:
             )[:200]
 
     except Exception as exc:  # noqa: BLE001
-        # SpamBot check is optional; keep previous status
         log.debug("SpamBot check failed for %s: %s", result.account_id, exc)
 
 
@@ -248,7 +241,6 @@ async def check_account(
             if alive and check_spam:
                 await _check_spambot(managed, result)
 
-            # Enrich phone from account metadata if missing
             if not result.phone and account.get("phone"):
                 result.phone = account["phone"]
 
@@ -280,7 +272,7 @@ class CheckService:
         self,
         db: Database,
         task_manager: Optional[TaskManager] = None,
-        max_concurrent: int = 10,
+        max_concurrent: int = 2,
         pause_between: float = 0.5,
     ) -> None:
         self.db = db
@@ -327,7 +319,20 @@ class CheckService:
                 if task_info and task_info._cancel_event.is_set():
                     return
                 label = acc.get("phone") or acc.get("username") or acc.get("user_id") or acc["id"]
-                result = await check_account(acc, check_spam=check_spam)
+                try:
+                    # Жёсткий потолок на один аккаунт — иначе UI "Python не отвечает"
+                    result = await asyncio.wait_for(
+                        check_account(acc, check_spam=check_spam),
+                        timeout=60.0,
+                    )
+                except asyncio.TimeoutError:
+                    result = CheckResult(
+                        account_id=int(acc["id"]),
+                        user_id=acc.get("user_id"),
+                        status="error",
+                        status_reason="Таймаут проверки (60с)",
+                        error="timeout",
+                    )
 
                 # Persist to DB
                 try:
