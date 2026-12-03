@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
 
-// Собственная панель заголовка для безрамочного окна (ТЗ, раздел 9).
+// Собственная панель заголовка для безрамочного окна
 Rectangle {
     id: root
     property var window
@@ -11,7 +11,7 @@ Rectangle {
     readonly property bool maximized: window !== null && window !== undefined
                                       && window.visibility === Window.Maximized
 
-    implicitHeight: 38
+    implicitHeight: 40
     color: Theme.sidebar
 
     function toggleMax() {
@@ -33,15 +33,16 @@ Rectangle {
         property bool danger: false
         signal clicked()
 
-        Layout.preferredWidth: 46
+        Layout.preferredWidth: 48
         Layout.fillHeight: true
         color: area.containsMouse ? (danger ? Theme.error : Theme.surfaceHover) : "transparent"
+        Behavior on color { ColorAnimation { duration: 80 } }
 
         Text {
             anchors.centerIn: parent
             text: cb.glyph
             font.family: Theme.iconFont
-            font.pixelSize: 10
+            font.pixelSize: 11
             color: (cb.danger && area.containsMouse) ? "#ffffff" : Theme.textSecondary
         }
         MouseArea {
@@ -60,14 +61,26 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            Text {
+            Row {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.leftMargin: 14
-                text: root.title
-                color: Theme.textSecondary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeSmall + 1
+                spacing: 8
+
+                Rectangle {
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: Theme.accent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: root.title
+                    color: Theme.textSecondary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeSmall + 1
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
             DragHandler {
                 target: null

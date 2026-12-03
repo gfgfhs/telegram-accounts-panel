@@ -9,19 +9,21 @@ Rectangle {
     property color tone: Theme.accent
     signal clicked()
 
-    implicitWidth: row.implicitWidth + 26
-    implicitHeight: 32
+    implicitWidth: row.implicitWidth + 28
+    implicitHeight: 34
     radius: height / 2
-    color: checked ? Qt.rgba(tone.r, tone.g, tone.b, 0.18)
-                   : (area.containsMouse ? Theme.surfaceHover : "transparent")
+    color: checked ? Qt.rgba(tone.r, tone.g, tone.b, 0.16)
+                   : (area.containsMouse ? Theme.surfaceHover : Theme.surface)
     border.color: checked ? tone : Theme.border
     border.width: 1
+    scale: area.pressed ? 0.97 : 1.0
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+    Behavior on scale { NumberAnimation { duration: 80 } }
 
     Row {
         id: row
         anchors.centerIn: parent
-        spacing: 6
+        spacing: 7
         Text {
             text: root.text
             color: root.checked ? root.tone : Theme.textSecondary
@@ -29,12 +31,23 @@ Rectangle {
             font.pixelSize: Theme.fontSizeSmall + 1
             font.bold: root.checked
         }
-        Text {
+        Rectangle {
             visible: root.count >= 0
-            text: root.count
-            color: Theme.textMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeSmall
+            width: Math.max(18, cnt.implicitWidth + 8)
+            height: 18
+            radius: 9
+            color: root.checked ? Qt.rgba(root.tone.r, root.tone.g, root.tone.b, 0.25)
+                                : Theme.surfaceActive
+            anchors.verticalCenter: parent.verticalCenter
+            Text {
+                id: cnt
+                anchors.centerIn: parent
+                text: root.count
+                color: root.checked ? root.tone : Theme.textMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.bold: true
+            }
         }
     }
 

@@ -11,16 +11,17 @@ TextField {
     selectedTextColor: Theme.textOnAccent
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSizeNormal
-    leftPadding: 12
-    rightPadding: 12
+    leftPadding: 14
+    rightPadding: 14
     selectByMouse: true
 
     background: Rectangle {
-        implicitHeight: 38
+        implicitHeight: 40
         radius: Theme.radiusMedium
-        color: Theme.background
+        color: root.activeFocus ? Theme.surfaceHover : Theme.background
         border.width: 1
         border.color: root.activeFocus ? Theme.accent : Theme.border
         Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+        Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
 }

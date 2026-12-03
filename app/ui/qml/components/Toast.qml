@@ -17,27 +17,37 @@ Rectangle {
 
     opacity: 0
     visible: opacity > 0.01
-    width: Math.min(460, label.implicitWidth + 56)
-    height: label.implicitHeight + 24
+    width: Math.min(480, label.implicitWidth + 60)
+    height: label.implicitHeight + 28
     radius: Theme.radiusMedium
-    color: Theme.surfaceActive
-    border.color: tone
+    color: Theme.surface
+    border.color: Qt.rgba(tone.r, tone.g, tone.b, 0.45)
     border.width: 1
-    Behavior on opacity { NumberAnimation { duration: 180 } }
+    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+    // мягкая тень
+    Rectangle {
+        z: -1
+        anchors.fill: parent
+        anchors.margins: -3
+        anchors.topMargin: 0
+        radius: parent.radius + 2
+        color: Qt.rgba(0, 0, 0, 0.35)
+    }
 
     Rectangle {
-        x: 8
+        x: 10
         anchors.verticalCenter: parent.verticalCenter
         width: 4
-        height: parent.height - 16
+        height: parent.height - 18
         radius: 2
         color: root.tone
     }
 
     Text {
         id: label
-        x: 24
-        width: parent.width - 36
+        x: 26
+        width: parent.width - 40
         anchors.verticalCenter: parent.verticalCenter
         text: root.text
         wrapMode: Text.Wrap
@@ -48,7 +58,7 @@ Rectangle {
 
     Timer {
         id: hideTimer
-        interval: 4000
+        interval: 4200
         onTriggered: root.opacity = 0
     }
 }
