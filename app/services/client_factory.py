@@ -54,20 +54,30 @@ async def _connect_telethon(session_path: Path) -> Any:
     if session_str.endswith(".session"):
         session_str = session_str[:-8]
     client = TelegramClient(session_str, API_ID, API_HASH)
-    await client.connect()
+    # Не даём connect висеть бесконечно — UI не должен замораживаться
+    await asyncio.wait_for(client.connect(), timeout=25)
     return client
 
 
 async def _connect_pyrogram(session_path: Path) -> Any:
     from pyrogram import Client
 
+    # Минимальная проверка файла перед connect
+    try:
+        size = session_path.stat().st_size
+    except OSError as exc:
+        raise FileNotFoundError(str(exc)) from exc
+    if size < 100:
+        raise RuntimeError(f"Session file too small ({size} bytes) — not a valid SQLite session")
+
     app = Client(
         name=session_path.stem,
         api_id=API_ID,
         api_hash=API_HASH,
         workdir=str(session_path.parent),
+        no_updates=True,
     )
-    await app.connect()
+    await asyncio.wait_for(app.connect(), timeout=25)
     return app
 
 
@@ -79,21 +89,36 @@ async def _tdata_to_temp_telethon(tdata_path: Path, passcode: Optional[str] = No
     tmp = Path(tempfile.mkdtemp(prefix="tgclient_"))
     out = tmp / "acc.session"
 
-    tdesk = TDesktop(str(tdata_path), passcode=passcode or "")
-    if not tdesk.isLoaded():
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise RuntimeError("Cannot load tdata (passcode or corrupted)")
+    def _load_tdesktop() -> Any:
+        # TDesktop() — тяжёлый синхронный разбор; выносим в поток, чтобы не блокировать UI
+        td = TDesktop(str(tdata_path), passcode=passcode or "")
+        if not td.isLoaded():
+            raise RuntimeError("Cannot load tdata (passcode or corrupted)")
+        return td
 
-    client = await tdesk.ToTelethon(session=str(out), flag=UseCurrentSession)
     try:
-        await client.connect()
-        if not await client.is_user_authorized():
-            raise RuntimeError("tdata session is not authorized")
-    finally:
+        tdesk = await asyncio.to_thread(_load_tdesktop)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+    try:
+        client = await asyncio.wait_for(
+            tdesk.ToTelethon(session=str(out), flag=UseCurrentSession),
+            timeout=40,
+        )
         try:
-            await client.disconnect()
-        except Exception:  # noqa: BLE001
-            pass
+            await asyncio.wait_for(client.connect(), timeout=25)
+            if not await client.is_user_authorized():
+                raise RuntimeError("tdata session is not authorized")
+        finally:
+            try:
+                await client.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
 
     return out, tmp
 
