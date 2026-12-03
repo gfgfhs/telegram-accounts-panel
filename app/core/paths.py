@@ -3,8 +3,9 @@ Module for managing application paths in a portable manner.
 
 BASE_DIR     - папка, где лежит .exe (сюда пишется data/). В режиме one-file это папка
                оригинального exe, а не временная папка распаковки.
-RESOURCE_DIR - папка с встроенными ресурсами (QML и т.п.). В one-file это временная
+RESOURCE_DIR - папка с встроенными ресурсами. В one-file это временная
                папка, в которую exe распаковывается при запуске.
+QML_DIR      - папка с QML (app/ui/qml).
 """
 
 from pathlib import Path
@@ -34,15 +35,30 @@ def get_base_dir() -> Path:
 
 
 def get_resource_dir() -> Path:
-    """Folder where bundled resources (app/ui/qml, ...) live."""
+    """Folder where bundled resources live."""
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS)  # PyInstaller
-    # Nuitka (standalone и one-file) и исходники: __file__ всегда внутри папки с ресурсами
+    # Nuitka (standalone и one-file) и исходники
     return _SOURCE_ROOT
+
+
+def get_qml_dir() -> Path:
+    """Папка с QML-файлами (main.qml, страницы, компоненты)."""
+    root = get_resource_dir()
+    # PyInstaller --add-data "app/ui/qml;app/ui/qml" → MEIPASS/app/ui/qml
+    candidate = root / "app" / "ui" / "qml"
+    if candidate.is_dir():
+        return candidate
+    # запасной вариант: старый layout qml/ в корне
+    legacy = root / "qml"
+    if legacy.is_dir():
+        return legacy
+    return candidate
 
 
 BASE_DIR: Path = get_base_dir()
 RESOURCE_DIR: Path = get_resource_dir()
+QML_DIR: Path = get_qml_dir()
 DATA_DIR: Path = BASE_DIR / "data"
 SESSIONS_DIR: Path = DATA_DIR / "sessions"
 LOGS_DIR: Path = DATA_DIR / "logs"
@@ -65,7 +81,6 @@ def relative_to_base(path: Path | str) -> str:
     try:
         return str(path.relative_to(BASE_DIR))
     except ValueError:
-        # Path is outside BASE_DIR; store absolute as fallback
         return str(path)
 
 

@@ -16,7 +16,7 @@ from PySide6.QtCore import QUrl, QObject, Slot, Signal, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 import qasync
 
-from app.core.paths import ensure_dirs, RESOURCE_DIR, DATA_DIR
+from app.core.paths import ensure_dirs, RESOURCE_DIR, DATA_DIR, QML_DIR
 from app.core.async_bridge import AsyncBridge
 from app.core.log import setup_logging, get_logger, get_emitter
 from app.core.task_manager import TaskManager, TaskInfo
@@ -468,7 +468,6 @@ class AppController(QObject):
                                 ts = str(c.date)
                         else:
                             ts = "—"
-                        # код | время | текст
                         lines.append(f"{c.code}  |  {ts}  |  {c.message[:70]}")
                     self.codesFetched.emit("\n".join(lines))
                 self.manageStatus.emit(f"Кодов найдено: {len(codes)}")
@@ -541,9 +540,7 @@ class AppController(QObject):
                 task_info=info,
             )
             info.result = report
-            info.message = (
-                f"Mail done: ok={report.success} fail={report.failed}"
-            )
+            info.message = f"Mail done: ok={report.success} fail={report.failed}"
             self._last_mail_report = report
 
         tid = self._tasks.submit(f"Mailing ({len(ids)})", factory, total=0)
@@ -614,6 +611,7 @@ def main() -> int:
     setup_logging()
     log = get_logger()
     log.info("Starting Telegram Accounts Panel")
+    log.info("QML dir: %s", QML_DIR)
 
     app = QApplication(sys.argv)
     app.setApplicationName("TG Panel")
@@ -629,19 +627,24 @@ def main() -> int:
     controller = AppController(accounts_model, task_manager, db, settings_store)
 
     engine = QQmlApplicationEngine()
-    engine.addImportPath(str(RESOURCE_DIR / "qml"))
+    # Импорты компонентов/ThemeModule идут относительно QML_DIR
+    engine.addImportPath(str(QML_DIR))
     engine.rootContext().setContextProperty("appController", controller)
     engine.rootContext().setContextProperty("accountsModel", accounts_model)
     engine.rootContext().setContextProperty("taskManager", task_manager)
     engine.rootContext().setContextProperty("logEmitter", get_emitter())
 
-    qml_main = RESOURCE_DIR / "qml" / "main.qml"
-    engine.load(QUrl.fromLocalFile(str(qml_main)))
-    if not engine.rootObjects():
-        log.error("Failed to load QML")
+    qml_main = QML_DIR / "main.qml"
+    if not qml_main.is_file():
+        log.error("QML not found: %s", qml_main)
+        log.error("Expected structure: app/ui/qml/main.qml next to main.py")
         return 1
 
-    # Load accounts after event loop is running
+    engine.load(QUrl.fromLocalFile(str(qml_main)))
+    if not engine.rootObjects():
+        log.error("Failed to load QML from %s", qml_main)
+        return 1
+
     QTimer.singleShot(0, controller.reload_accounts)
     QTimer.singleShot(50, controller.load_settings_to_ui)
 
