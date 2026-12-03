@@ -50,7 +50,20 @@ def read_tdata(
     except ImportError as exc:
         return TDataMeta(
             raw_path=p,
-            error=f"Библиотека opentele не установлена: {exc}",
+            error=(
+                f"Библиотека opentele не установлена: {exc}. "
+                "Установи: pip install opentele-ng"
+            ),
+        )
+    except BaseException as exc:
+        # Original opentele raises BaseException("err") on Python 3.13+
+        # due to __firstlineno__ / __static_attributes__ conflict.
+        return TDataMeta(
+            raw_path=p,
+            error=(
+                f"opentele несовместим с этой версией Python ({exc}). "
+                "Установи форк: pip uninstall opentele -y && pip install opentele-ng"
+            ),
         )
 
     try:

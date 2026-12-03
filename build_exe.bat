@@ -19,14 +19,14 @@ if errorlevel 1 (
 )
 
 echo [1/3] Зависимости проекта...
-pip install -r requirements.txt >nul
+pip install -r requirements.txt
 if errorlevel 1 (
   echo [ERROR] Не удалось установить requirements.txt
   exit /b 1
 )
 
 echo [2/3] PyInstaller...
-pip install pyinstaller >nul
+pip install pyinstaller
 if errorlevel 1 (
   echo [ERROR] Не удалось установить PyInstaller
   exit /b 1
@@ -39,12 +39,12 @@ python -m PyInstaller --noconfirm --onefile --windowed ^
   --collect-submodules app ^
   --hidden-import PySide6.QtQuick ^
   --hidden-import PySide6.QtQuickControls2 ^
-  --hidden-import PyQt5.QtCore ^
-  --hidden-import PyQt5.sip ^
   --collect-all opentele ^
   --exclude-module tkinter ^
   --exclude-module unittest ^
   --exclude-module pytest ^
+  --exclude-module PyQt5 ^
+  --exclude-module PyQt6 ^
   main.py
 
 if errorlevel 1 (

@@ -3,9 +3,9 @@ qasync>=0.27.1
 telethon>=1.34.0
 pyrogram>=2.0.106
 aiosqlite>=0.19.0
-opentele>=1.15.1
-# opentele (чтение/конвертация tdata) импортирует PyQt5.QtCore; без него все tdata считаются «битыми»
-PyQt5>=5.15
+# opentele-ng: fork for Python 3.11–3.14, pure Python (no PyQt5)
+# Original opentele breaks on 3.13+ with BaseException: err in extend_class
+opentele-ng>=1.4.0
 cryptography>=42.0.0
 SQLAlchemy>=2.0.0
 aiofiles>=23.2.1
