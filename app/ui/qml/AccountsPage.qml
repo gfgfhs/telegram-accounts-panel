@@ -80,6 +80,10 @@ Item {
             title: "Аккаунты"
             subtitle: "Показано " + accountsModel.shown + " из " + accountsModel.total
             AppButton {
+                text: "Импорт"
+                onClicked: root.navigate(2)
+            }
+            AppButton {
                 text: "Обновить"
                 buttonType: "ghost"
                 onClicked: appController.reload_accounts()
